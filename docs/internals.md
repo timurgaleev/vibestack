@@ -302,6 +302,7 @@ touches real state. Run one directly with `bash test/<name>`.
 | `test-config-phase.sh` | Real configuration-phase installs into isolated HOMEs |
 | `test-config-uninstall-keys.sh` | `./uninstall --with-config` takes back the merged keys the install owns and leaves the rest |
 | `test-config-skills-routing.sh` | Every routed slash name in `rules/skills.md` exists; non-pack names are marked |
+| `test-ci-matrix.sh` | Every `test/test-*.sh` runs in the CI matrix, and `scripts/run-tests.sh` runs every suite and fails when one fails |
 | `test-claude-gate.sh` | The `/claude` parser, timeout wrapper and hermetic flags |
 | `test-codex-verdict.sh` | `/codex` grades every run, so a run that reviewed nothing reports `VERDICT: unavailable` |
 | `test-document-release.sh` | `/document-release` blocks against stub `gh`/`glab`: spawned mode, hostile PR text, fresh shells |
