@@ -420,6 +420,25 @@ grep -q '^### Documented standards' "$SP/maintainability.md" && grep -q 'CONTRIB
   && grep -q '6' "$SP/maintainability.md" && ok "maintainability checks documented standards" || no "no Documented standards section"
 step "$TMP/review.md" '## Step 4:' | gq 'Documented standards' && ok "review main pass checks standards" || no "review main pass skips standards"
 
+echo "Blocker gate and symmetric severity"
+BG="$SRC/skills/review/blocker-gate.md"
+if [ -f "$BG" ]; then
+  gq -i 'Do NOT downgrade a verified concrete behavioral bug' "$BG" && ok "blocker gate: never downgrade a verified bug" || no "blocker gate lacks the never-downgrade rule"
+  for want in 'Verbatim source quote verified on disk' 'Concrete trigger and execution trace' 'Caller and guard verification' 'Invented restriction' 'Read-Only Sandbox Calibration'; do
+    gq -F "$want" "$BG" && ok "blocker gate has: $want" || no "blocker gate missing: $want"
+  done
+  gq -i 'precision gate\|Executable helper' "$BG" && no "blocker gate names a helper binary the pack does not ship" || ok "blocker gate names no unshipped helper"
+else
+  no "skills/review/blocker-gate.md is missing"
+fi
+step "$TMP/review.md" '## Step 2:' | gq 'blocker-gate.md' && ok "Step 2 reads the blocker gate" || no "Step 2 never reads the blocker gate"
+S4R="$(step "$TMP/review.md" '## Step 4:')"
+printf '%s\n' "$S4R" | gq -i 'never downgrade a verified bug' && ok "Step 4: a verified bug is never downgraded" || no "Step 4 can downgrade a verified bug"
+printf '%s\n' "$S4R" | gq -i 'whichever pass' && ok "Step 4: severity is the same in Pass 1 and Pass 2" || no "Step 4 rates by pass"
+SEV="$(section "$CL" '## Severity Classification')"
+printf '%s\n' "$SEV" | gq -i 'never downgrade' && ok "checklist severity: a verified defect in a Pass 2 category stays CRITICAL" \
+  || no "checklist severity rates a verified Pass 2 defect INFORMATIONAL"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \

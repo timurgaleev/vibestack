@@ -383,7 +383,9 @@ Plan items: N DONE, M PARTIAL, K NOT DONE
 
 Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/review}/checklist.md`.
 
-**If the file cannot be read, STOP and report the error.** Do not proceed without the checklist.
+Then read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/review}/blocker-gate.md`: the evidence gate every CRITICAL finding passes in Step 4.
+
+**If either file cannot be read, STOP and report the error.** Do not proceed without the checklist.
 
 ---
 
@@ -485,6 +487,17 @@ Apply the CRITICAL categories from the checklist against the diff:
 SQL & Data Safety, Race Conditions & Concurrency, LLM Output Trust Boundary, Production Failure Modes, Gate Integrity, Shell Injection, Enum & Value Completeness. Run the checklist's Sideways sweep on every finding.
 
 Also apply the remaining INFORMATIONAL categories that are still in the checklist (Async/Sync Mixing, Column/Field Name Safety, LLM Prompt Issues, Type Coercion, View/Frontend, Time Window Safety, Completeness Gaps, Test Reliability, Repo Conventions & Platform Fit, Distribution & CI/CD).
+
+Classify symmetrically (Pass 1 & Pass 2): severity follows the defect, whichever pass found it.
+- **Verified concrete behavioral defect = `CRITICAL` (`blocking: yes`):** would fail a test, break production, or lose data or secrets — on-disk `path:line` + trigger + mechanism (wrong return/state, crash, race, auth/guard skip, leak, regression). **Never downgrade a verified bug to `INFORMATIONAL`.**
+- **Silent safety/upgrade-gate or validation/policy skip = `CRITICAL`** (fail-open, trust-boundary, data-loss, uncapped spend).
+- **Broken CLI/API contract = `CRITICAL`** (ignored/misparsed flag/arg, wrong precedence, exit `0` on error).
+- **`INFORMATIONAL` (`blocking: no`) = non-defect only:** style, naming, refactors, docs, extra tests, speculative hardening. `NO FINDINGS` is fine.
+- **One root cause = one finding:** dedup at max severity (`primary:line (also: sec:line)`).
+
+**Evidence-Backed Blocker Gate (ALL 4, from `blocker-gate.md`):** 1. Exact `path:line`. 2. Disk verbatim quote. 3. Reachable trigger + trace. 4. Callers/validators/types checked.
+**Never `CRITICAL`:** "consider adding", hypothetical "what if", style nits, unreached nulls, unanchored claims, duplicates.
+**Read-Only Sandbox Calibration:** code-traced bugs **stay `CRITICAL` (`blocking: yes`)** without tests; drop guesses.
 
 **Enum & Value Completeness requires reading code OUTSIDE the diff.** When the diff introduces a new enum value, status, tier, or type constant, use Grep to find all files that reference sibling values, then Read those files to check if the new value is handled. This is the one category where within-diff review is insufficient.
 
