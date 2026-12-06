@@ -483,6 +483,12 @@ step "$TMP/ship.md" '## Step 7:' | gq -i 'headless.*local twins\|local twins.*he
 hits="$(grep -rn '100% test coverage' "$SRC/skills" "$SRC/lib/snippets" 2>/dev/null || true)"
 [ -z "$hits" ] && ok "no skill sets 100% coverage as the goal" || no "100% coverage goal remains: $(printf '%s' "$hits" | cut -d: -f1 | sort -u | tr '\n' ' ')"
 
+echo "Small-feature gate"
+AP="$SRC/skills/autoplan/SKILL.md"
+gq -F '## Scope gate (small-feature check)' "$AP" && ok "autoplan has the small-feature gate" || no "autoplan lacks the small-feature gate"
+section "$AP" "## Scope gate (small-feature check)" | tr '\n' ' ' | gq -iE 'interactive.{0,200}(spawned|headless)' \
+  && ok "the gate asks only in interactive sessions" || no "the gate may stop an unattended run"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
