@@ -9,7 +9,6 @@ allowed-tools:
   - Write
   - Grep
   - Glob
-  - AskUserQuestion
 triggers:
   - digital twin
   - e2e test for api
