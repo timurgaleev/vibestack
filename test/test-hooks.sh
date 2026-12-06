@@ -512,6 +512,18 @@ ask	git push -f origin feature && tail -f log
 ask	psql -c "DROP TABLE users"
 CASES
 
+echo "careful — no writable temp folder (a sandbox) fails closed"
+if command -v sandbox-exec >/dev/null 2>&1 && [ -x /bin/bash ]; then
+  _out=$(printf '%s' '{"tool_input":{"command":"rm -rf /tmp/foo; rm -rf /"}}' \
+    | sandbox-exec -p '(version 1)(allow default)(deny file-write* (require-not (literal "/dev/null")))' /bin/bash "$CAREFUL" 2>/dev/null)
+  case "$(envelope_verdict "$_out")" in
+    ask|deny) ok "here-strings unavailable -> not allowed" ;;
+    *) bad "here-strings unavailable -> not allowed" "ask or deny" "$_out" ;;
+  esac
+else
+  echo "  skip (no sandbox-exec)"
+fi
+
 echo "careful — the pack's own cleanup shapes pass (Codex blocks every ask)"
 TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
 allow	P="$(mktemp -d)" || exit 1; trap 'rm -rf "$P"' EXIT; echo "P: $P"

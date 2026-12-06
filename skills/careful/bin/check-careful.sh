@@ -198,6 +198,14 @@ case "$CMD" in
 esac
 CMD_MEDIUM_LOWER=$(printf '%s' "$CMD_MEDIUM" | tr '[:upper:]' '[:lower:]')
 
+# The scan below reads its statements through here-strings. Older bash backs
+# those with a temp file; where none can be written (a sandbox), the loops
+# would read nothing and the command would pass unread.
+if ! { : <<< x; } 2>/dev/null; then
+  vibe_hook_decision ask "[careful] Cannot safety-check this command here (no writable temp folder for the scan). Approve only if you know what it does."
+  exit 0
+fi
+
 # --- Statement scan ---
 # The command is cut into statements at ; & | ( ) backtick and newline, and
 # each statement into words (up to two layers of quotes stripped, nothing
