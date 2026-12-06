@@ -49,7 +49,8 @@ fi
 
 ## User-invocable
 When the user types `/health`, run this skill. `/health skills` runs
-[Target: skills](#target-skills) instead of Steps 1-6. `/health --fix` runs
+[Target: skills](#target-skills) instead of Steps 1-6, and `/health ci` runs
+[Target: ci](#target-ci). `/health --fix` runs
 [Mode: --fix](#mode---fix) instead of Steps 2-6.
 
 ---
@@ -513,6 +514,61 @@ A ZERO_RUN check or an UNMAPPED file makes the result `NOT READY: ZERO_RUN
 report the `READY` or `NOT READY` line as printed, with each check's `FRESH` or
 `STALE` line, the pre-existing failures, and the files you changed. An edit after
 the last run makes it `NOT READY`: run the checks again rather than claiming it.
+
+---
+
+## Target: ci
+
+`/health ci` audits the repo's GitHub Actions for cost waste and hygiene. It runs
+instead of Steps 1-6 and writes no score and no history row.
+
+**Report-only.** Do not edit workflows, scripts or runner configs unless the user
+explicitly asks you to apply a fix after the report.
+
+**Checks.** Read every file under `.github/workflows/`, then the CI and billing
+scripts they call. Each finding cites `file:line` and the check ID:
+
+- **CI-00** — Weekly runner-minute/spend baseline jump (`>=+25%` vs median of last 4 saved snapshots; labeled `estimated_minutes_only` without CSV; guarded by 95% CI half-width).
+- **CI-01** — Static premium/`>=32 vCPU` labels + CSV effective `$/min` vs list/config rates (`>=1.15x` or silent Premium surcharge; monthly/export latency stated plainly; `unverified` without CSV).
+- **CI-02** — Redundant same-workflow full CI dispatches per merged PR (`>1.5x`, floor `>=5` PRs).
+- **CI-03a/b/c** — Low CI-reuse hit rate (`<70%`), 10 GB cache quota/unaccessed churn, and volatile cache write keys.
+- **CI-04** — Wall-clock sleeps, soaks, or unbounded polls on paid `>=8 vCPU` runners (resolves dynamic `runs-on` via runtime `job.labels`).
+- **CI-05** — Public-repo paid workflows eligible for free standard GitHub runners (account-wide concurrency evaluated as a set; private repos and GitHub larger runners are never called free).
+- **CI-06** — Missing/broken PR `concurrency: cancel-in-progress` plus runtime overlapping uncancelled PR runs.
+- **CI-07** — `>15%` failed/cancelled runner-minute waste (separates observed failed execution from avoidable cancel/repeat waste, deduplicated per job attempt).
+- **CI-08** — Repository CI/billing scripts (excluding tests) with silent pagination caps or silent zero-dollar error swallowing.
+
+There is no billing CSV and no saved snapshot here, so CI-00 and the CSV half of
+CI-01 are `unverified`: say so, never estimate them. A PR-triggered workflow with
+no `concurrency:` block whose `cancel-in-progress` is true for pull requests is a
+CI-06 finding even when no run history is available.
+
+**Run history (one pass).** When `gh auth status` succeeds, read the last week of
+runs once and use only this output for CI-02, the runtime half of CI-06 and CI-07:
+
+```bash
+gh run list --limit 200 --json databaseId,workflowName,event,headBranch,status,conclusion,createdAt,updatedAt \
+  > "${TMPDIR:-/tmp}/vibe-health-ci-runs.json" 2>&1 \
+  && echo "RUNS: $(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "${TMPDIR:-/tmp}/vibe-health-ci-runs.json")" \
+  || echo "RUNS: unavailable ($(head -1 "${TMPDIR:-/tmp}/vibe-health-ci-runs.json"))"
+```
+
+`RUNS: 200` means the list was capped: say the window is partial. `RUNS:
+unavailable` makes the runtime checks `unverified`, never clean.
+
+**Self-hosted runners.** A `runs-on` label that is not a GitHub-hosted image
+(`self-hosted`, an ARC scale set on EKS, a CodeBuild-hosted runner
+`codebuild-<project>-${{ github.run_id }}-...`) bills through AWS, not GitHub:
+CI-01 and CI-05 do not apply. Note instead whether the EKS node group or
+CodeBuild compute type is sized for the job and scales to zero when idle.
+
+**Report.**
+
+```
+CI AUDIT: <N> findings (<critical> critical, <high> high) — runs: <count|unavailable>
+| ID | Severity | File:line | Evidence | Fix |
+Unverified: <check IDs and why>
+```
 
 ---
 

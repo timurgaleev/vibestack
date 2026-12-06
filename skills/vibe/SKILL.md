@@ -68,6 +68,7 @@ implementing, investigate before fixing, review before shipping.
 | Strip machine-sounding prose | `unslop` |
 | Check code-quality health or find refactors | `health`, `improve-arch` |
 | Make the build, lint and tests pass without editing a test | `health` as `/health --fix` |
+| Audit GitHub Actions for runner cost and CI hygiene | `health` as `/health ci` |
 | Review AWS spend, or price a change before it deploys | `aws-cost` (`--estimate <plan>`) |
 | Review a Terraform plan, `cdk diff` or EKS config before apply | `iac-review` |
 | Cap paid-inference spend | `ai-cost-guard` |
