@@ -523,6 +523,30 @@ PY
     || _pass "P16: the withdrawn Bash( tokens were dropped on sync"
 }
 
+# --- P17: Codex PreToolUse hooks land beside the user's other events ---------
+# A hooks.json the user already has (other events of their own) gains our
+# PreToolUse groups untouched; uninstall hands back exactly the user's file.
+test_codex_hooks_merge() {
+  local sb; sb="$(new_sandbox)" || { _fail "P17: no sandbox"; return; }
+  local f="$sb/home/.codex/hooks.json"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-own-hook","timeout":5}]}]}}\n' > "$f"
+  local before; before=$(python3 -I -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1])),sort_keys=True))' "$f")
+  run_config "$sb" --target=codex >/dev/null 2>&1
+  local got; got=$(python3 -I -c 'import json,sys
+d = json.load(open(sys.argv[1]))["hooks"]
+cmds = [h["command"] for e in d.get("Stop", []) + d.get("PreToolUse", []) for h in e["hooks"]]
+print(" ".join(["mine" if c == "my-own-hook" else "careful" if "check-careful.sh" in c else "freeze" if "check-freeze.sh" in c else "other" for c in cmds]))' "$f" 2>/dev/null)
+  [[ "$got" == "mine careful freeze" ]] \
+    && _pass "P17: the user's Codex hook stays, careful and freeze join on PreToolUse" \
+    || _fail "P17: Codex hooks after install: '$got'"
+  env HOME="$sb/home" XDG_STATE_HOME="$sb/state" MANIFEST_DIR="$sb/state/vibekit" \
+    bash "$REPO/uninstall" --target=codex --with-config >/dev/null 2>&1
+  local after; after=$(python3 -I -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1])),sort_keys=True))' "$f" 2>/dev/null)
+  [[ "$after" == "$before" ]] \
+    && _pass "P17: uninstall hands back the user's own hooks.json" \
+    || _fail "P17: hooks.json after uninstall: $after"
+}
+
 echo "configuration phase (executable)"
 echo ""
 test_install_and_idempotency
@@ -541,6 +565,7 @@ test_copilot_uninstall_round_trip
 test_copilot_foreign_file_kept
 test_copilot_claimed_file_updates
 test_cursor_permissions
+test_codex_hooks_merge
 
 echo "  ---"
 echo "  passed: $PASS  failed: $FAIL"

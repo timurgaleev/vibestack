@@ -57,9 +57,19 @@ vibe_hook_json_string() {
 #   permissionDecision, which silently no-ops the block. Copilot CLI documents
 #   only the flat top-level form, so the same decision is emitted at both
 #   levels in one object; each host reads the copy it understands.
+#
+#   VIBESTACK_HOOK_HOST=codex (set by ~/.codex/hooks.json): Codex treats any
+#   output key it does not know as a failed hook and runs the tool, so only the
+#   nested copy is printed. Codex has no "ask" either, so an ask becomes a deny
+#   whose reason tells the model to ask the user; `!` commands skip hooks.
 vibe_hook_decision() {
   _vhd_decision="$1"
   _vhd_reason="$2"
+  if [ "${VIBESTACK_HOOK_HOST:-}" = codex ]; then
+    [ "$_vhd_decision" = ask ] && _vhd_reason="$_vhd_reason Codex hooks cannot ask, so vibestack blocked this command: stop and ask the user whether to run it. If they want it, they can run it themselves by typing ! followed by the command in Codex."
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":%s}}\n' "$(vibe_hook_json_string "$_vhd_reason")"
+    return 0
+  fi
   _vhd_encoded=$(vibe_hook_json_string "$_vhd_reason")
   printf '{"permissionDecision":"%s","permissionDecisionReason":%s,"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":%s}}\n' "$_vhd_decision" "$_vhd_encoded" "$_vhd_decision" "$_vhd_encoded"
 }

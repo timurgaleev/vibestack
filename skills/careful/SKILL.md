@@ -48,7 +48,7 @@ for destructive patterns before running. Most matches warn and are overridable; 
 small catastrophic set is blocked outright.
 
 **Where this is enforced.** The checks run as a Claude Code `PreToolUse` hook.
-Cursor, Kiro and Codex install the same skill, but the hook is not guaranteed
+Cursor and Kiro install the same skill, but the hook is not guaranteed
 to run there; outside Claude Code `/careful` is instruction-only. On those
 hosts, tell the user that safety mode is advisory: you will stop and confirm
 before a command from the table below, but nothing intercepts it if you miss
@@ -61,6 +61,13 @@ check on every Bash and PowerShell command and on every edit to a gate file
 (see Gate files below), so on Copilot CLI `/careful` is always on, in every
 session, whether or not it was invoked. Without the
 configuration payload it is instruction-only there as well.
+
+Codex CLI runs the check too, from `~/.codex/hooks.json` (configuration payload,
+skills under `~/.agents/skills`), on every Bash command in every session. Codex
+hooks cannot ask, so a command this check would ask about is **blocked** there,
+with a reason telling you to stop and ask the user; if they want it, they run it
+themselves by typing `!` and the command in Codex. Codex runs a new hook only
+after the user trusts it at its startup prompt or in `/hooks`.
 
 ## Two tiers
 

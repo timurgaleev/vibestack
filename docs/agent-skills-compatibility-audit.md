@@ -23,6 +23,27 @@ and Codex caps its initial skill list at 2% of the context window (or 8,000
 chars), shortening descriptions and possibly omitting skills beyond that — with
 62 skills, some may not surface in the initial list.
 
+**Codex hooks (careful, freeze, guard) — verified live on codex-cli 0.172.0.**
+The configuration payload ships `~/.codex/hooks.json`: `PreToolUse` on `Bash`
+runs `check-careful.sh`, and on `apply_patch` runs `check-freeze.sh`, both from
+`~/.agents/skills/<skill>/bin/` with `VIBESTACK_HOOK_HOST=codex`. What the live
+run showed, and what the hooks do about it:
+
+- Codex reads only `hookSpecificOutput`. Output carrying any other key (the flat
+  Copilot copy) is a failed hook and the tool runs, so in Codex mode the hooks
+  print the nested deny alone. `{}` is a clean allow.
+- Codex has no `ask`. A command `/careful` would ask about is denied, with a
+  reason telling the model to stop and ask the user, who can run it with `!`.
+  This holds in `codex exec` too; our own Codex reviews run read-only and were
+  not blocked.
+- The `apply_patch` payload is `tool_input.command` holding the patch text, plus
+  the session `cwd`. `check-freeze.sh` checks every path in the `Add File`,
+  `Update File`, `Delete File` and `Move to` headers, relative to that `cwd`,
+  and denies a patch it cannot read while a boundary is set.
+- Codex runs a hook only after the user trusts it (startup prompt or `/hooks`);
+  an untrusted hook is skipped silently. Tier there: careful full, freeze full
+  for `apply_patch` (shell writes are not checked), guard full.
+
 **GitHub Copilot CLI** is the fifth target, at `${COPILOT_HOME:-~/.copilot}/skills/`
 (user) and `.github/skills` (repo, its highest-priority project location). It
 reads the same file shape — unknown frontmatter fields such as `triggers:` and

@@ -62,7 +62,7 @@ This is `/careful` + `/freeze` in a single command.
 **Dependency note:** This skill references hook scripts from the sibling `/careful` and `/freeze` skill directories. Both must be installed (they are installed together by the vibestack install script).
 
 **Where this is enforced.** Both protections run as Claude Code `PreToolUse`
-hooks. Cursor, Kiro and Codex install the same skill, but the hooks are not
+hooks. Cursor and Kiro install the same skill, but the hooks are not
 guaranteed to run there; outside Claude Code `/guard` is instruction-only. On
 those hosts, tell the user guard mode is advisory: you will confirm before a
 destructive command and keep your own edits inside the boundary, but nothing
@@ -74,6 +74,12 @@ Copilot CLI is the exception. When the configuration payload is installed
 both halves: the destructive-command and gate-file check is always on, in every
 session, and the edit boundary blocks while a freeze directory is set. Without
 the configuration payload it is instruction-only there as well.
+
+Codex CLI runs both halves too, from `~/.codex/hooks.json` (configuration
+payload, skills under `~/.agents/skills`): the destructive-command check on every
+Bash command, and the boundary on every `apply_patch`. Codex hooks cannot ask, so
+a command the check would ask about is blocked there with a reason telling you to
+stop and ask the user, who can run it themselves with `!` in Codex.
 
 ## Setup
 

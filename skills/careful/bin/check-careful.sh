@@ -84,6 +84,10 @@ _HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _HOOK_HELPER="$_HOOK_DIR/hook-extract.sh"
 # shellcheck source=/dev/null  # resolved at run time, beside this script
 if [ ! -f "$_HOOK_HELPER" ] || ! . "$_HOOK_HELPER" 2>/dev/null; then
+  if [ "${VIBESTACK_HOOK_HOST:-}" = codex ]; then
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[careful] Hook helpers unavailable (broken install?) - cannot safety-check this command. Stop and ask the user whether to run it."}}\n'
+    exit 0
+  fi
   printf '{"permissionDecision":"ask","permissionDecisionReason":"[careful] Hook helpers unavailable (broken install?) - cannot safety-check this command. Approve only if you know what it does.","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"[careful] Hook helpers unavailable (broken install?) - cannot safety-check this command. Approve only if you know what it does."}}\n'
   exit 0
 fi

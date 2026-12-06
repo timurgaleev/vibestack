@@ -1078,6 +1078,94 @@ mv "$CP_HOME/.copilot/skills" "$CP_HOME/alt/skills"
 _v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm" "$CP_HOME/alt")")
 [ "$_v" = ask ] && ok "careful hook asks via \$COPILOT_HOME/skills" || bad "careful hook asks via \$COPILOT_HOME/skills" "ask" "$_v"
 
+echo "codex — user hook file"
+# Codex reads ~/.codex/hooks.json. It has no "ask", and it marks any output with
+# a key it does not know (the flat Copilot copy included) as a failed hook and
+# runs the tool, so its envelope is the nested deny alone.
+CODEX_HOOKS="$ROOT/config/codex/hooks.json"
+codex_verdict() {
+  printf '%s' "$1" | python3 -I -c 'import sys,json
+s = sys.stdin.read().strip()
+if s in ("", "{}"):
+    print("allowed"); sys.exit()
+try:
+    d = json.loads(s)
+except Exception:
+    print("not one parseable JSON object"); sys.exit()
+if set(d) != {"hookSpecificOutput"}:
+    print("top-level keys besides hookSpecificOutput (Codex fails open on them)"); sys.exit()
+h = d["hookSpecificOutput"]
+if set(h) != {"hookEventName", "permissionDecision", "permissionDecisionReason"} or h["hookEventName"] != "PreToolUse":
+    print("hookSpecificOutput is not the PreToolUse decision shape"); sys.exit()
+if not isinstance(h["permissionDecisionReason"], str) or not h["permissionDecisionReason"]:
+    print("empty reason"); sys.exit()
+print(h["permissionDecision"] + (" asks-user" if "stop and ask the user" in h["permissionDecisionReason"] else ""))'
+}
+_cx_cmd() {  # _cx_cmd MATCHER — the command registered for that matcher
+  python3 -I -c 'import json,sys
+for g in json.load(open(sys.argv[1]))["hooks"].get("PreToolUse", []):
+    if g.get("matcher") == sys.argv[2]:
+        h = g["hooks"][0]
+        if h.get("type") == "command" and isinstance(h.get("timeout"), int):
+            print(h["command"])' "$CODEX_HOOKS" "$1" 2>/dev/null
+}
+_cx_careful_cmd=$(_cx_cmd Bash)
+_cx_freeze_cmd=$(_cx_cmd apply_patch)
+CX_HOME="$TMPHOME/codex-home"
+CX_CWD="$TMPHOME/codex-cwd"
+mkdir -p "$CX_HOME/state" "$CX_CWD"
+CX_CWD=$(cd "$CX_CWD" && pwd -P)
+run_codex_hook() {  # run_codex_hook CMD PAYLOAD — the way Codex runs it: sh -c from the session cwd
+  (cd "$CX_CWD" && printf '%s' "$2" | env -i PATH="$PATH" HOME="$CX_HOME" VIBESTACK_HOME="$CX_HOME/state" sh -c "$1" 2>/dev/null)
+}
+cx_bash() { python3 -I -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$CX_CWD"; }
+cx_patch() { python3 -I -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"apply_patch","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "${2:-$CX_CWD}"; }
+cx_row() {  # cx_row NAME CMD PAYLOAD WANT
+  local v; v=$(codex_verdict "$(run_codex_hook "$2" "$3")")
+  [ "$v" = "$4" ] && ok "$1" || bad "$1" "$4" "$v"
+}
+for _c in careful freeze; do
+  eval "_cmd=\$_cx_${_c}_cmd"
+  if [ -z "$_cmd" ]; then bad "codex $_c hook registered with a timeout" "one command hook" "missing"; continue; fi
+  ok "codex $_c hook registered with a timeout"
+  _out=$(run_codex_hook "$_cmd" "$(cx_bash 'rm -rf /var/important')"); _rc=$?
+  [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "codex $_c hook: no-op when not installed" || bad "codex $_c hook: no-op when not installed" "exit 0, empty stdout" "exit $_rc, $_out"
+done
+printf '%s\n' "$CX_CWD" > "$CX_HOME/state/freeze-dir.txt"
+cx_row "codex freeze hook: boundary set but script missing denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch')" deny
+rm -f "$CX_HOME/state/freeze-dir.txt"
+mkdir -p "$CX_HOME/.agents/skills"
+ln -s "$ROOT/skills/careful" "$CX_HOME/.agents/skills/careful"
+ln -s "$ROOT/skills/freeze" "$CX_HOME/.agents/skills/freeze"
+cx_row "codex careful: an ask-tier command is denied with the ask-the-user instruction" "$_cx_careful_cmd" "$(cx_bash 'rm -rf /var/important')" "deny asks-user"
+cx_row "codex careful: git reset --hard is denied with the instruction" "$_cx_careful_cmd" "$(cx_bash 'git reset --hard HEAD~1')" "deny asks-user"
+cx_row "codex careful: the deny tier stays a plain deny" "$_cx_careful_cmd" "$(cx_bash 'rm -rf /')" deny
+cx_row "codex careful: a safe command is allowed" "$_cx_careful_cmd" "$(cx_bash 'ls -la')" allowed
+cx_row "codex careful: an unreadable payload is denied" "$_cx_careful_cmd" 'not json' "deny asks-user"
+cx_row "codex freeze: no boundary allows any patch" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: /etc/x\n+x\n*** End Patch')" allowed
+mkdir -p "$CX_CWD/in"
+printf '%s\n' "$CX_CWD/in" > "$CX_HOME/state/freeze-dir.txt"
+cx_row "codex freeze: Add File inside (relative to the payload cwd) allows" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: new.txt\n+x\n*** End Patch' "$CX_CWD/in")" allowed
+cx_row "codex freeze: Update File inside allows" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: in/a.txt\n@@\n-x\n+y\n*** End Patch')" allowed
+cx_row "codex freeze: Add File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: out.txt\n+x\n*** End Patch')" deny
+cx_row "codex freeze: Update File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: /etc/hosts\n@@\n-x\n+y\n*** End Patch')" deny
+cx_row "codex freeze: Delete File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Delete File: ../x.txt\n*** End Patch' "$CX_CWD/in")" deny
+cx_row "codex freeze: Move to outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: in/a.txt\n*** Move to: moved.txt\n@@\n-x\n+y\n*** End Patch')" deny
+cx_row "codex freeze: an outside file after an inside one denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: in/ok.txt\n+x\n*** Add File: /tmp/escape.txt\n+x\n*** End Patch')" deny
+cx_row "codex freeze: a patch without Begin/End markers denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Add File: in/ok.txt\n+x')" deny
+cx_row "codex freeze: a patch with no file operation denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** End Patch')" deny
+cx_row "codex freeze: an unknown patch header denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Copy File: in/a.txt\n*** End Patch')" deny
+cx_row "codex freeze: a relative cwd denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch' in)" deny
+rm -f "$CX_HOME/state/freeze-dir.txt"
+for _skill in careful freeze guard; do
+  if grep -q 'Codex CLI runs' "$ROOT/skills/$_skill/SKILL.md" && grep -qF '~/.codex/hooks.json' "$ROOT/skills/$_skill/SKILL.md" \
+     && ! grep -q 'Cursor, Kiro and Codex install' "$ROOT/skills/$_skill/SKILL.md"; then
+    ok "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json"
+  else
+    bad "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json" "Codex CLI paragraph" "missing or still instruction-only"
+  fi
+done
+
 echo "claude — SessionStart compact re-anchor"
 # After a compaction the copy of a running skill in context may be cut off. The
 # SessionStart hook (matcher "compact") adds a reminder to re-read it from disk.
