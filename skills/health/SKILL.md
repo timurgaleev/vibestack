@@ -104,7 +104,8 @@ command -v knip >/dev/null 2>&1 && echo "DEADCODE: knip"
 [ -f package.json ] && grep -q '"knip"' package.json 2>/dev/null && echo "DEADCODE: npx knip"
 
 # Shell linting
-command -v shellcheck >/dev/null 2>&1 && ls *.sh scripts/*.sh bin/*.sh 2>/dev/null | sed -n '1p' | xargs -I{} echo "SHELL: shellcheck"
+# Tracked scripts at any depth; outside a git repo, the top-level, scripts/ and bin/ globs.
+command -v shellcheck >/dev/null 2>&1 && { git ls-files '*.sh' 2>/dev/null || ls *.sh scripts/*.sh bin/*.sh 2>/dev/null; } | sed -n '1p' | xargs -I{} echo "SHELL: shellcheck"
 )
 [ -n "$health_found" ] && printf '%s\n' "$health_found"
 
@@ -117,15 +118,12 @@ if ! printf '%s\n' "$health_found" | grep '^TEST: ' | grep -vq '^TEST: none ('; 
   health_missing test "${test_reason:-no scripts.test, pytest, Cargo.toml or go.mod}"
 fi
 printf '%s\n' "$health_found" | grep -q '^DEADCODE: ' || health_missing deadcode "knip neither on PATH nor in package.json"
-printf '%s\n' "$health_found" | grep -q '^SHELL: ' || health_missing shell "shellcheck not on PATH, or no *.sh in ., scripts/ or bin/"
+printf '%s\n' "$health_found" | grep -q '^SHELL: ' || health_missing shell "shellcheck not on PATH, or no tracked *.sh file"
 ```
 
 A `TEST: none (...)` line is not a command: the test category is missing, for the
 reason in parentheses. Every `MISSING:` category is unavailable (`null` in Step 3)
 and its reason goes into the dashboard's Unavailable line.
-
-Use Glob to search for shell scripts:
-- `**/*.sh` (shell scripts in the repo)
 
 After auto-detection, present the detected tools via AskUserQuestion:
 
@@ -135,7 +133,7 @@ After auto-detection, present the detected tools via AskUserQuestion:
 - Lint: `biome check .`
 - Tests: `bun test`
 - Dead code: `knip`
-- Shell lint: `shellcheck *.sh`
+- Shell lint: `shellcheck $(git ls-files '*.sh')`
 
 A) Looks right -- persist to CLAUDE.md and continue
 B) I need to adjust some tools (tell me which)
@@ -151,7 +149,7 @@ section in CLAUDE.md:
 - lint: biome check .
 - test: bun test
 - deadcode: knip
-- shell: shellcheck *.sh scripts/*.sh
+- shell: shellcheck $(git ls-files '*.sh')
 ```
 
 ---
@@ -487,6 +485,11 @@ Rules for every run:
   touched that your changed source now breaks.
 - **ENV, TIMEOUT or a missing secret** is reported with the log line that shows it.
   Never stub, mock or skip around it.
+- **ZERO_RUN** — a `test` check that exits 0 while its log shows it ran nothing
+  (0 tests, no test files found, collected 0 items) is red: fix the selector or
+  the test file.
+- **UNMAPPED** — a source file you changed that no test references (search the
+  test tree for its module or file name) is red: add a test that covers it.
 - **Never edit a test, a checker config or a script** (`package.json` scripts,
   lint rules, CI files, `## Health Stack`) to get green. Fix the source the check
   exercises; a wrong test is reported, not rewritten.
@@ -505,7 +508,9 @@ fix_ready '<check>' '<command>'
 if [ -z "$_fix_bad" ]; then echo "READY at tree $TREE_NOW"; else echo "NOT READY:$_fix_bad"; fi
 ```
 
-Report the `READY` or `NOT READY` line as printed, with each check's `FRESH` or
+A ZERO_RUN check or an UNMAPPED file makes the result `NOT READY: ZERO_RUN
+<check>` or `NOT READY: UNMAPPED <file>` whatever the ledger says. Otherwise
+report the `READY` or `NOT READY` line as printed, with each check's `FRESH` or
 `STALE` line, the pre-existing failures, and the files you changed. An edit after
 the last run makes it `NOT READY`: run the checks again rather than claiming it.
 
