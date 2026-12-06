@@ -16,7 +16,7 @@
 import { BrowserManager } from './browser-manager';
 import { handleReadCommand, hasOutArg } from './read-commands';
 import { handleWriteCommand } from './write-commands';
-import { handleMetaCommand } from './meta-commands';
+import { handleMetaCommand, parseScreenshotArgs } from './meta-commands';
 import { handleCookiePickerRoute, hasActivePicker } from './cookie-picker-routes';
 import { sanitizeExtensionUrl } from './sidebar-utils';
 import { COMMAND_DESCRIPTIONS, PAGE_CONTENT_COMMANDS, DOM_CONTENT_COMMANDS, wrapUntrustedContent, canonicalizeCommand, buildUnknownCommandError, ALL_COMMANDS } from './commands';
@@ -28,7 +28,7 @@ import {
 import { generateCanary, injectCanary, getStatus as getSecurityStatus, writeDecision } from './security';
 import { isSidecarAvailable, scanWithSidecar } from './security-sidecar-client';
 import { writeSecureFile, mkdirSecure } from './file-permissions';
-import { handleSnapshot, SNAPSHOT_FLAGS } from './snapshot';
+import { handleSnapshot, SNAPSHOT_FLAGS, parseSnapshotArgs } from './snapshot';
 import {
   initRegistry, validateToken as validateScopedToken, checkScope, checkDomain,
   checkRate, createToken, createSetupKey, exchangeSetupKey, revokeToken,
@@ -318,7 +318,7 @@ export const TUNNEL_COMMANDS = new Set<string>([
   'goto', 'click', 'text', 'screenshot',
   'html', 'links', 'forms', 'accessibility',
   'attrs', 'media', 'data',
-  'scroll', 'press', 'type', 'select', 'wait', 'eval',
+  'scroll', 'press', 'type', 'select', 'wait',
   // Tab + navigation primitives operator docs and CLI hints already promised
   'newtab', 'tabs', 'back', 'forward', 'reload',
   // Read/inspect/write operators paired agents need to be useful
@@ -327,21 +327,51 @@ export const TUNNEL_COMMANDS = new Set<string>([
 
 /**
  * Pure gate: returns true iff the command is reachable over the tunnel surface.
- * Extracted from the inline /command handler so the gate logic is unit-testable
- * without standing up an HTTP listener. Behavior is identical to the inline
- * check; the function canonicalizes the command (so aliases hit the same set)
- * and returns false for null/undefined input.
+ * Canonicalizes the command (so aliases hit the same set) and returns false
+ * for null/undefined input.
  *
- * `args` is consulted so an `--out` invocation (e.g. `eval --out <file>`) is
- * NEVER tunnel-dispatchable: `--out` turns an otherwise-readable command into a
- * local-disk WRITE, and the tunnel surface never grants disk-write capability to
- * remote paired agents. Omitting `args` preserves the old command-only behavior.
+ * `args` is consulted so that over the tunnel a paired agent can't read local
+ * files, can't choose a path on the daemon's disk, and can't make the daemon
+ * save screenshot or snapshot images: `--out`, a screenshot without
+ * `--base64` or with an output path, a snapshot with `-a`/`-H`/`-o`, and
+ * goto/newtab to anything but an http(s) URL (file: reads) are refused.
+ * `eval` is absent from the allowlist because it runs a file from the
+ * daemon's disk. Omitting `args` (undefined) preserves the old command-only
+ * behavior; null, a non-array, or an array with a non-string element is refused.
  */
 export function canDispatchOverTunnel(command: string | undefined | null, args?: string[]): boolean {
   if (typeof command !== 'string' || command.length === 0) return false;
-  if (Array.isArray(args) && hasOutArg(args)) return false;
   const cmd = canonicalizeCommand(command);
-  return TUNNEL_COMMANDS.has(cmd);
+  if (!TUNNEL_COMMANDS.has(cmd)) return false;
+  if (args === undefined) return true;
+  if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string') || hasOutArg(args)) return false;
+  if (cmd === 'goto' && args.length > 0) return isWebUrl(args[0]);
+  if (cmd === 'newtab') {
+    const url = args.find(arg => arg !== '--json');
+    return url === undefined || isWebUrl(url);
+  }
+  try {
+    if (cmd === 'screenshot') {
+      const shot = parseScreenshotArgs(args);
+      return shot.base64Mode && shot.outputPath === undefined;
+    }
+    if (cmd === 'snapshot') {
+      const snap = parseSnapshotArgs(args);
+      return !snap.outputPath && !snap.annotate && !snap.heatmap;
+    }
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function isWebUrl(value: unknown): boolean {
+  try {
+    const { protocol } = new URL(String(value));
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -2760,11 +2790,11 @@ export function buildFetchHandler(cfg: ServerConfig): ServerHandle {
         // Paired remote agents drive the browser but cannot configure the
         // daemon, launch new browsers, import cookies, or rotate tokens.
         if (surface === 'tunnel') {
-          if (!canDispatchOverTunnel(body?.command, body?.args)) {
+          if (!canDispatchOverTunnel(body?.command, body?.args === undefined ? [] : body?.args)) {
             logTunnelDenial(req, url, `disallowed_command:${body?.command}`);
             return new Response(JSON.stringify({
               error: `Command '${body?.command}' is not allowed over the tunnel surface`,
-              hint: `Tunnel commands: ${[...TUNNEL_COMMANDS].sort().join(', ')}. Note: --out (disk write) is never allowed over the tunnel.`,
+              hint: `Tunnel commands: ${[...TUNNEL_COMMANDS].sort().join(', ')}. Over the tunnel, goto/newtab take http(s) URLs only, screenshot needs --base64 and cannot name an output path (target an element with screenshot --base64 --selector <css>), snapshot refuses -a/--annotate, -H/--heatmap and -o, and --out is never allowed.`,
             }), { status: 403, headers: { 'Content-Type': 'application/json' } });
           }
         }
