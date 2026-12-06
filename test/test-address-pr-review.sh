@@ -46,6 +46,20 @@ printf '%s\n' "$OUT" | grep -q 'run ids\|→ <run' && ok "report carries both ru
 echo "replies"
 printf '%s\n' "$S6" | grep -qi 'no thanks' && ok "replies carry no filler" || no "replies may carry thanks/agreement filler"
 
+echo "rebase a stale PR"
+RB="$(awk '/^## Rebase a stale PR/{on=1;next} on && /^## /{exit} on{print}' "$SK")"
+[ -n "$RB" ] && ok "has a Rebase a stale PR section" || no "no Rebase a stale PR section"
+printf '%s\n' "$RB" | grep -q 'REBASE' && printf '%s\n' "$RB" | grep -q 'REWORK' && printf '%s\n' "$RB" | grep -q 'CLOSE' \
+  && ok "the verdict is REBASE, REWORK or CLOSE" || no "no three-way verdict"
+printf '%s\n' "$RB" | grep -qi 'never close a PR' && ok "the skill never closes a PR itself" || no "the skill may close a PR"
+printf '%s\n' "$RB" | grep -q 'git range-diff' && ok "the rebase is proven with range-diff" || no "no range-diff proof"
+printf '%s\n' "$RB" | grep -q 'rev-list --merges --count' && ok "a range holding merge commits stops before the rebase" || no "merge commits can vanish in the rebase"
+printf '%s\n' "$RB" | grep -qF -- '--force-with-lease=$HEAD_BRANCH:$OBSERVED' && ok "the push lease is pinned to the observed head" || no "the push lease is not pinned"
+printf '%s\n' "$RB" | grep -E -- 'git push[^`]*--force([^-]|$)' >/dev/null && no "a bare --force push is allowed" || ok "no bare --force push"
+printf '%s\n' "$RB" | grep -q 'vibe-untrusted' && ok "PR text is read through the untrusted envelope" || no "PR text reaches the context raw"
+printf '%s\n' "$RB" | grep -qi 'AskUserQuestion' && ok "the verdict is confirmed before any push" || no "no confirmation before the push"
+grep -E '^10\. ' "$SK" | grep -q 'Rebase a stale PR' && ok "rule 10 names the rebase push as its one exception" || no "rule 10 forbids the rebase push it describes"
+
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
