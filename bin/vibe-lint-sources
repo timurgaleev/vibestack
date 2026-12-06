@@ -35,6 +35,10 @@
 #   positional — a finding, in skills and snippets: a bare $N anywhere (the
 #               host substitutes it in prose too). Sub-docs are read, not
 #               invoked, so they keep their text.
+#   mdlinks   — a finding, in skills and snippets: a relative .md link that
+#               does not resolve inside the skill's own directory (for a
+#               snippet, inside every skill that includes it). Installed
+#               skills see only their own directory.
 #
 # Usage: vibe-lint-sources [--strict] [repo-root]
 #        (default root: the repo containing this script)
@@ -294,6 +298,46 @@ for f in ${READABLE[@]+"${READABLE[@]}"}; do
     END { if (buf != "") check(buf, at) }' || continue
   [ -z "$AWK_OUT" ] && continue
   while IFS= read -r line; do say "${line#ERR }"; done <<< "$AWK_OUT"
+done
+
+# --- relative markdown links -----------------------------------------------
+# Each skill installs as its own directory, so a relative .md link in a skill or
+# snippet resolves only when it names a file inside skills/<name>/. A snippet's
+# link resolves against every skill file that includes it. A <placeholder>
+# target is an example of a file to write, not a link.
+md_links() {  # <file> -> "<line>:<target>" for each relative .md link
+  grep -no '](\([^)#<[:space:]]*\.md\)[#)]' "$1" 2>/dev/null \
+    | sed 's/^\([0-9]*\):](\(.*\).$/\1:\2/' | grep -v '^[0-9]*:\(/\|[a-z]*:\)' || true
+}
+link_ok() {  # <base dir> <skill dir> <target>: resolves to a file inside the skill dir
+  local d sd
+  [ -f "$1/$3" ] || return 1
+  d="$(cd "$1/$(dirname "$3")" 2>/dev/null && pwd -P)" || return 1
+  sd="$(cd "$2" && pwd -P)"
+  case "$d/" in "$sd/"*) return 0 ;; esac
+  return 1
+}
+for f in ${READABLE[@]+"${READABLE[@]}"}; do
+  is_skill_file "$f" || continue
+  case "$f" in
+    "$ROOT"/lib/snippets/*.md)
+      bases=()
+      while IFS= read -r inc; do bases+=("$inc"); done < <(grep -rlx "{{include lib/snippets/$(basename "$f")}}" "$ROOT/skills" --include='*.md' 2>/dev/null | sort) ;;
+    *) bases=("$f") ;;
+  esac
+  links="$(md_links "$f")"
+  [ -n "$links" ] && [ "${#bases[@]}" -gt 0 ] || continue
+  for b in "${bases[@]}"; do
+    sd="${b#"$ROOT"/skills/}"; sd="$ROOT/skills/${sd%%/*}"
+    while IFS=: read -r ln target; do
+      link_ok "$(dirname "$b")" "$sd" "$target" && continue
+      if [ "$b" = "$f" ]; then
+        say "$f:$ln: relative link $target does not resolve inside ${sd#"$ROOT"/} — installed skills see only their own directory"
+      else
+        say "$f:$ln: relative link $target does not resolve in ${sd#"$ROOT"/} (included by ${b#"$ROOT"/})"
+      fi
+    done <<< "$links"
+  done
 done
 
 if [ "$errors" -gt 0 ]; then

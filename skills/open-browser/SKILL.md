@@ -78,7 +78,7 @@ and name the cause it printed. The browse daemon ships with vibestack under
   `./install`.
 
 The stateless fallback shim (node + npm) cannot open a headed window, so it is
-no workaround here. See [`docs/external-tools.md`](../../docs/external-tools.md#browse-daemon).
+no workaround here.
 
 ---
 

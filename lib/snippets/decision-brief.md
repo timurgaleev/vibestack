@@ -13,7 +13,7 @@ calling native there fails silently. The brief format is identical either way.
 
 If `CONDUCTOR_SESSION: true` was echoed by the preamble, do not call
 AskUserQuestion at all (native or MCP) — render every brief as the prose form
-below. See [session-host](session-host.md).
+below. See "Session & host detection" above.
 
 If `SESSION_KIND: spawned` was echoed, this skill is running under an
 orchestrating agent rather than a person: a tool call has nobody to answer it,
@@ -84,8 +84,8 @@ Net: <one-line synthesis of the real tradeoff>
   `Recommendation:` line carry your opinion — the option bodies stay factual. A
   user who picks against your recommendation must have gotten a fair description
   of what they picked.
-- For 5+ real options, never drop one — see
-  [askuserquestion-split](askuserquestion-split.md).
+- For 5+ real options, never drop one: batch them into groups of at most four,
+  or ask one call per option.
 
 ### Prose fallback (interactive, tool unavailable — or Conductor)
 
