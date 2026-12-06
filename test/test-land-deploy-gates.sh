@@ -151,6 +151,7 @@ case "${args[0]} ${args[1]:-}" in
     case " ${args[*]} " in *" --disable-auto "*) [ -f "$FX/disarm.works" ] && cp "$FX/graphql-after-auto.json" "$FX/graphql.json" ;; esac
     exit "$(cat "$FX/merge.exit" 2>/dev/null || echo 0)" ;;
   "pr diff") serve pr.diff ;;
+  "pr list") serve pr-list.json ;;
   "pr create") printf '%s\n' "${args[*]}" >> "$FX/creates.log" ;;
   api\ *)
     ep=""
@@ -205,8 +206,8 @@ repo() {
   echo '{"nameWithOwner":"acme/app"}' > "$d.fx/repo-view.json"
   printf '%s' "$d"
 }
-prjson() {  # prjson DIR STATE HEAD
-  printf '{"number":12,"state":"%s","title":"Add thing","url":"https://x/pr/12","mergeable":"MERGEABLE","baseRefName":"main","headRefName":"feature","headRefOid":"%s","commits":[{"messageHeadline":"feature"}]}\n' "$2" "$3" > "$1.fx/pr.json"
+prjson() {  # prjson DIR STATE HEAD [HEAD_BRANCH] [HEAD_OWNER]
+  printf '{"number":12,"state":"%s","title":"Add thing","url":"https://x/pr/12","mergeable":"MERGEABLE","baseRefName":"main","headRefName":"%s","headRepositoryOwner":{"login":"%s"},"headRepository":{"name":"app"},"headRefOid":"%s","commits":[{"messageHeadline":"feature"}]}\n' "$2" "${4:-feature}" "${5:-acme}" "$3" > "$1.fx/pr.json"
 }
 checks() {  # checks DIR RUNS_JSON_ARRAY STATUSES_JSON_ARRAY [SUITES_JSON_ARRAY]
   printf '{"check_runs":%s}\n' "$2" > "$1.fx/check-runs.json"
@@ -289,6 +290,7 @@ for SH in $SHELLS; do
 
   echo "[$SH] merge block"
   d=$(repo "m-$SH" app.js); H=$(git -C "$d" rev-parse HEAD); prjson "$d" OPEN "$H"
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"; echo '[]' > "$d.fx/pr-list.json"
   mb() { fill "$TMP/merge.sh" "$d.m.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" "$@"; run "$SH" "$d" "$d.m.sh"; }
   checks "$d" '[]' '[]'
   out=$(mb MERGE_METHOD=squash); rc=$?
@@ -331,6 +333,47 @@ for SH in $SHELLS; do
   out=$(mb MERGE_METHOD=rebase MERGE_ATTEMPT=direct)
   grep -qx -- "pr merge 12 --repo acme/app --rebase --delete-branch --match-head-commit $H" "$d.fx/merges.log" \
     && ok "[$SH] green CI, direct attempt: bound merge without --auto" || no "[$SH] direct merge args: $(cat "$d.fx/merges.log" 2>/dev/null)"
+
+  echo "[$SH] branch deletion guard"
+  # The head branch is deleted only when it lives in REPO, is neither the
+  # default branch nor main, and no open PR uses it as its base. Any lookup
+  # that fails keeps the branch and still merges.
+  d=$(repo "del-$SH" app.js); H=$(git -C "$d" rev-parse HEAD)
+  checks "$d" '[{"status":"completed","conclusion":"success","name":"build"}]' '[]'
+  dg() {  # dg NAME WANT(keep|delete) — runs the direct merge, reads the last merge call
+    : > "$d.fx/merges.log"
+    fill "$TMP/merge.sh" "$d.m.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" MERGE_METHOD=squash MERGE_ATTEMPT=direct
+    out=$(run "$SH" "$d" "$d.m.sh")
+    _call=$(tail -1 "$d.fx/merges.log" 2>/dev/null)
+    case "$_call" in
+      "pr merge 12 --repo acme/app"*"--match-head-commit $H"*) ;;
+      *) no "[$SH] $1: the merge did not run: $out"; return ;;
+    esac
+    case "$2 $_call" in
+      "delete "*--delete-branch*|keep\ *) case "$2 $_call" in keep\ *--delete-branch*) no "[$SH] $1: deleted the branch: $_call" ;; *) ok "[$SH] $1" ;; esac ;;
+      *) no "[$SH] $1: kept the branch: $_call" ;;
+    esac
+  }
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"
+  echo '[]' > "$d.fx/pr-list.json"
+  prjson "$d" OPEN "$H"
+  dg "ordinary PR deletes its head branch" delete
+  prjson "$d" OPEN "$H" main
+  dg "promotion PR (head main) keeps main" keep
+  echo '{"default_branch":"develop"}' > "$d.fx/repo.json"
+  prjson "$d" OPEN "$H" develop
+  dg "head that is the default branch is kept" keep
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"
+  prjson "$d" OPEN "$H" feature someone-else
+  dg "fork head is kept" keep
+  prjson "$d" OPEN "$H"
+  echo '[{"number":13}]' > "$d.fx/pr-list.json"
+  dg "head that is another open PR's base is kept" keep
+  rm -f "$d.fx/pr-list.json"
+  dg "failed open-PR lookup keeps the branch and still merges" keep
+  echo '[]' > "$d.fx/pr-list.json"; rm -f "$d.fx/repo.json"
+  dg "failed default-branch lookup keeps the branch and still merges" keep
+  case "$out" in *"DELETE_FLAG=none"*) ok "[$SH] a kept branch is reported on one line" ;; *) no "[$SH] no DELETE_FLAG line: $out" ;; esac
 
   echo "[$SH] merge method"
   d=$(repo "mm-$SH" app.js)

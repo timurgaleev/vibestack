@@ -1121,7 +1121,9 @@ merge and **STOP**.
 **The merge block.** It re-checks the local checkout and re-runs the Step 2 CI gate
 immediately before the merge command — `--auto` waits only on *required* checks, so it
 cannot be trusted to hold a merge over red or pending optional ones. `--match-head-commit`
-makes GitHub refuse the merge if the head moved after the approval:
+makes GitHub refuse the merge if the head moved after the approval. The head branch is
+deleted only when it lives in `REPO`, is neither the default branch nor `main`, and no open
+PR uses it as its base; a lookup that fails keeps the branch (`DELETE_FLAG=none`):
 
 ```bash
 REPO="<REPO>"; PR_NUMBER="<PR_NUMBER>"; PR_HEAD="<PR_HEAD>"   # from Step 1's TARGET line
@@ -1168,8 +1170,20 @@ case "$_out" in
     [ "$NO_CI_APPROVED_HEAD" = "$PR_HEAD" ] || { echo "MERGE_REFUSED: no CI ran on $PR_HEAD and merging it without CI was not approved"; exit 1; } ;;
   *) echo "MERGE_REFUSED: CI is not green on $PR_HEAD"; exit 1 ;;
 esac
+DELETE_FLAG=
+# gh leaves .headRepository.nameWithOwner empty: compose owner/name.
+IFS=$'\t' read -r HEAD_REPO HEAD_BRANCH <<< "$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRepositoryOwner,headRepository,headRefName \
+  --jq '"\(.headRepositoryOwner.login)/\(.headRepository.name)\t\(.headRefName)"')"
+DEFAULT_BRANCH=$(gh api "repos/$REPO" --jq .default_branch) || DEFAULT_BRANCH=
+OPEN_BASES=
+[ -n "$HEAD_BRANCH" ] && { OPEN_BASES=$(gh pr list --repo "$REPO" --base "$HEAD_BRANCH" --state open --limit 1 --json number --jq length) || OPEN_BASES=; }
+if [ -n "$HEAD_BRANCH" ] && [ -n "$DEFAULT_BRANCH" ] && [ "$HEAD_REPO" = "$REPO" ] &&
+   [ "$HEAD_BRANCH" != "$DEFAULT_BRANCH" ] && [ "$HEAD_BRANCH" != main ] && [ "$OPEN_BASES" = 0 ]; then
+  DELETE_FLAG=--delete-branch
+fi
+echo "DELETE_FLAG=${DELETE_FLAG:-none} $HEAD_REPO $HEAD_BRANCH"
 case "$MERGE_ATTEMPT" in auto) set -- --auto ;; direct) set -- ;; *) echo "MERGE_REFUSED: MERGE_ATTEMPT must be auto or direct"; exit 1 ;; esac
-gh pr merge "$PR_NUMBER" --repo "$REPO" "--$MERGE_METHOD" "$@" --delete-branch --match-head-commit "$PR_HEAD"
+gh pr merge "$PR_NUMBER" --repo "$REPO" "--$MERGE_METHOD" "$@" ${DELETE_FLAG:+"$DELETE_FLAG"} --match-head-commit "$PR_HEAD"
 echo "MERGE_EXIT=$?"
 ```
 
@@ -1232,9 +1246,10 @@ Whatever the readback says, **never force-push and never reset the user's branch
 path.** The merge is already landed on the server; there is nothing here that a rewrite of
 local history can fix, and plenty it can destroy.
 
-**Remote-branch reconciliation.** The `gh pr merge` that failed carried `--delete-branch`,
-and the merge half of it succeeded. The delete half may not have. Find out rather than
-assume:
+**Remote-branch reconciliation.** When the `gh pr merge` that failed carried
+`--delete-branch` (its `DELETE_FLAG` line), the merge half of it succeeded and the delete
+half may not have. With `DELETE_FLAG=none` the branch was kept on purpose: skip this.
+Otherwise find out rather than assume:
 
 ```bash
 REPO='<REPO>'; PR_NUMBER='<PR_NUMBER>'   # from Step 1's TARGET line
