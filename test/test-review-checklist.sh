@@ -489,6 +489,12 @@ gq -F '## Scope gate (small-feature check)' "$AP" && ok "autoplan has the small-
 section "$AP" "## Scope gate (small-feature check)" | tr '\n' ' ' | gq -iE 'interactive.{0,200}(spawned|headless)' \
   && ok "the gate asks only in interactive sessions" || no "the gate may stop an unattended run"
 
+echo "Design doc cold read"
+OH="$SRC/skills/office-hours/SKILL.md"
+gq -i 'cold consumer' "$OH" && ok "office-hours re-reads the doc as a cold consumer" || no "office-hours lacks the cold-consumer re-read"
+awk '/^### Startup mode design doc template/{on=1} /^### Builder mode design doc template/{on=0} on' "$OH" | gq -F '## Kill or Success Line' \
+  && ok "startup doc carries a kill or success line" || no "startup doc lacks a kill or success line"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \

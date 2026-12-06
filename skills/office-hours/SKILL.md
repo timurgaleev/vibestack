@@ -905,6 +905,13 @@ Tag each decision bullet with whose call it was: `(yours)` when the user decided
 it, `(my call — <reason>)` when you proposed it and they did not push back — a
 reader must be able to tell a choice from a default nobody examined.
 
+**Write for a cold consumer.** The next reader opens this doc with no chat
+history: `/plan-eng-review`, a teammate, a fresh session. Put the settled
+design, invariants and decisions up front; do not narrate how the conversation
+wandered. After drafting, re-read the doc as that cold consumer and cut what
+only makes sense to someone who watched the chat: "as we discussed", "the
+earlier option", unexplained shorthand.
+
 **Repo copy.** When the session runs inside a git repository, also write the doc
 to `docs/designs/{topic-slug}.md` — that is where teammates and the plan-review
 skills actually look, and a doc only in `~/.vibestack` is invisible to everyone
@@ -1004,6 +1011,9 @@ Wireframe: {saved sketch PNG path (HTML when no screenshot) — or none (<reason
 
 ## The Assignment
 {one concrete real-world action the founder should take next — not "go build it"}
+
+## Kill or Success Line
+{KILL/CONTINUE line if nobody has paid yet; SUCCESS line with a date if they have}
 
 ## What I noticed about how you think
 {observational, mentor-like reflections referencing specific things the user said during the session. Quote their words back to them — don't characterize their behavior. 2-4 bullets.}
