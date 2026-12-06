@@ -61,7 +61,9 @@ const CASES: Array<[string, Build, Build?]> = [
   ["quote inside a malformed url()", (o, t) => `<div><style>@import url(${o}/${t}-css);p{background:url(x")}</style></div>`],
   ["SMIL set to url()", (o, t) => `<div><svg width="9" height="9"><rect width="9" height="9"><set attributeName="mask" to="url(${o}/${t}-x.svg#a)"/></rect></svg></div>`],
   ["SMIL values list with url()", (o, t) => `<div><svg width="9" height="9"><rect width="9" height="9"><animate attributeName="mask" values="none;url(${o}/${t}-y.svg#a)" dur="0.01s" fill="freeze"/></rect></svg></div>`],
-  ["&quot; decoded inside an untouched attribute", (o, t) => `<div><video title="a&quot; poster=&quot;${o}/${t}-p.png"></video></div>`],
+  ["&quot; decoded inside an untouched attribute",
+    (o, t) => `<div><video title="a&quot; poster=&quot;${o}/${t}-p.png"></video></div>`,
+    (o, t) => `<!doctype html><body><video title="a" poster="${o}/${t}-p.png"></video></body>`],
   ["meta refresh rebuilt by the tag stripper",
     (o, t) => `<div><me<meta>ta http-equiv="refresh" content="0;url=${o}/${t}-nav"></div>`,
     (o, t) => `<!doctype html><body><meta http-equiv="refresh" content="0;url=${o}/${t}-nav"></body>`],
@@ -71,8 +73,9 @@ const CASES: Array<[string, Build, Build?]> = [
     `<div><style x=">">p{background:image-set("${o}/${t}-i.png" 1x)}</style><p>x</p></div>`],
   ["quote inside a malformed url(), then image-set()", (o, t) =>
     `<div><style>q{background:url(x"y)}p{background:image-set("${o}/${t}-i.png" 1x)}</style><p>x</p></div>`],
-  ["&quot; decoded into a style attribute", (o, t) =>
-    `<div><p title="a&quot; style=&quot;background:image-set(&#39;${o}/${t}-i.png&#39; 1x)">x</p></div>`],
+  ["&quot; decoded into a style attribute",
+    (o, t) => `<div><p title="a&quot; style=&quot;background:image-set(&#39;${o}/${t}-i.png&#39; 1x)">x</p></div>`,
+    (o, t) => `<!doctype html><body><p title="a" style="background:image-set('${o}/${t}-i.png' 1x)">x</p></body>`],
   ["nested style start tag inside svg", (o, t) =>
     `<div><svg><style><style></style>@import url(${o}/${t}-css);</style></svg></div>`],
   ["meta refresh rebuilt by dropping an event handler",
