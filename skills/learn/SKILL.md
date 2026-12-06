@@ -170,7 +170,9 @@ eval "$("${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-slug" 2>/dev/null)"
 ```
 
 If that printed `LEARNINGS: unavailable`, stop here: report the reason and flag or
-remove nothing — a failed read is not an empty or stale store.
+remove nothing — a failed read is not an empty or stale store. A `skipped N
+unparseable row(s)` note means the read is partial: report it, and remove nothing
+until the store is repaired.
 
 For each learning in the output:
 
@@ -216,7 +218,8 @@ eval "$("${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-slug" 2>/dev/null)"
 ```
 
 If that printed `LEARNINGS: unavailable`, stop here and report the reason — never
-export an empty section in place of a failed read.
+export an empty section in place of a failed read. A `skipped N unparseable
+row(s)` note means the read is partial: say so at the top of the export.
 
 Format the output as a markdown section:
 

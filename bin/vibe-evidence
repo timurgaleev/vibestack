@@ -18,9 +18,10 @@ Usage:
 `run` streams the command's output through untouched and exits with the
 command's own status, so it drops into a pipeline without changing behavior.
 Several arguments after `--` are executed as an argv. A single argument is a
-shell command line and runs through bash with pipefail (or sh when bash is
-absent), so a pipeline fails when any stage fails. A skill can record the
-exact string it documents — `&&`, pipes and `cd` included — and later ask for that same string with `--expect-cmd`.
+shell command line and runs through bash with pipefail, so a pipeline fails
+when any stage fails. Without bash it runs through sh, with pipefail only where
+that sh supports it. A skill can record the exact string it documents — `&&`,
+pipes and `cd` included — and later ask for that same string with `--expect-cmd`.
 
 `check` exits 0 when the most recent matching record PASSED (exit 0) at the
 given tree hash (default: the tree right now), 1 when it did not, so a gate can

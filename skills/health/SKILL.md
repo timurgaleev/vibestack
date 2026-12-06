@@ -547,7 +547,8 @@ requests, is a CI-06 finding even when no run history is available.
 runs once and use only this output for CI-02, the runtime half of CI-06 and CI-07:
 
 ```bash
-_R="${TMPDIR:-/tmp}/vibe-health-ci-runs.json"
+_RD=$(mktemp -d "${TMPDIR:-/tmp}/vibe-health-ci.XXXXXXXX") || { echo "RUNS: unavailable (mktemp failed)"; exit 0; }
+_R="$_RD/runs.json"
 gh run list --limit 200 --json databaseId,workflowName,event,headBranch,status,conclusion,createdAt,updatedAt \
   > "$_R" 2> "$_R.err" \
   && python3 -I -c 'import json, sys, datetime as dt
