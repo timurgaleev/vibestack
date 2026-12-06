@@ -345,37 +345,9 @@ If user picks H → write `.vibestack/no-test-bootstrap` and continue without te
 
 **If an ecosystem matched but there is no existing-test evidence at all — bootstrap:**
 
-### B2. Research best practices
+### B2-B3. Choose the framework
 
-Use WebSearch to find current best practices for the detected runtime:
-- `"[runtime] best test framework 2025 2026"`
-- `"[framework A] vs [framework B] comparison"`
-
-If WebSearch is unavailable, use this built-in knowledge table:
-
-| Runtime | Primary recommendation | Alternative |
-|---------|----------------------|-------------|
-| Ruby/Rails | minitest + fixtures + capybara | rspec + factory_bot + shoulda-matchers |
-| Node.js | vitest + @testing-library | jest + @testing-library |
-| Next.js | vitest + @testing-library/react + playwright | jest + cypress |
-| Python | pytest + pytest-cov | unittest |
-| Go | stdlib testing + testify | stdlib only |
-| Rust | cargo test (built-in) + mockall | — |
-| PHP | phpunit + mockery | pest |
-| Elixir | ExUnit (built-in) + ex_machina | — |
-
-### B3. Framework selection
-
-Use AskUserQuestion:
-"I detected this is a [Runtime/Framework] project with no test framework. I researched current best practices. Here are the options:
-A) [Primary] — [rationale]. Includes: [packages]. Supports: unit, integration, smoke, e2e
-B) [Alternative] — [rationale]. Includes: [packages]
-C) Skip — don't set up testing right now
-RECOMMENDATION: Choose A because [reason based on project context]"
-
-If user picks C → write `.vibestack/no-test-bootstrap`. Tell user: "If you change your mind later, delete `.vibestack/no-test-bootstrap` and re-run." Continue without tests.
-
-If multiple runtimes detected (monorepo) → ask which runtime to set up first, with option to do both sequentially.
+Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/test-bootstrap-setup.md`: run its B2 and B3 now, its B5-B7 after B4.5. If the file cannot be read, **STOP** and report the error.
 
 ### B4. Install and configure
 
@@ -399,51 +371,9 @@ Generate 3-5 real tests for existing code:
 
 Never import secrets, API keys, or credentials in test files. Use environment variables or test fixtures.
 
-### B5. Verify
+### B5-B7. Verify, CI, TESTING.md, CLAUDE.md
 
-```bash
-# Run the full test suite to confirm everything works
-{detected test command}
-```
-
-If tests fail → debug once. If still failing → undo the bootstrap's own changes as in B4 and warn user.
-
-### B5.5. CI/CD pipeline
-
-```bash
-# Check CI provider
-ls -d .github/ 2>/dev/null && echo "CI:github"
-ls .gitlab-ci.yml .circleci/ bitrise.yml 2>/dev/null
-```
-
-If `.github/` exists (or no CI detected — default to GitHub Actions):
-Create `.github/workflows/test.yml` with:
-- `runs-on: ubuntu-latest`
-- Appropriate setup action for the runtime (setup-node, setup-ruby, setup-python, etc.)
-- The same test command verified in B5
-- Trigger: push + pull_request
-
-If non-GitHub CI detected → skip CI generation with note: "Detected {provider} — CI pipeline generation supports GitHub Actions only. Add test step to your existing pipeline manually."
-
-### B6. Create TESTING.md
-
-First check: If TESTING.md already exists → read it and update/append rather than overwriting. Never destroy existing content.
-
-Write TESTING.md with:
-- Philosophy: tests are what let you move fast and ship with confidence
-- Framework name and version
-- How to run tests (the verified command from B5)
-- Test layers: Unit tests (what, where, when), Integration tests, Smoke tests, E2E tests
-- Conventions: file naming, assertion style, setup/teardown patterns
-
-### B7. Update CLAUDE.md
-
-First check: If CLAUDE.md already has a `## Testing` section → skip. Don't duplicate.
-
-Append a `## Testing` section: the run command, the test directory, a pointer to
-TESTING.md, and the expectations — a test for every new function, a regression test
-for every bug fix, a test that triggers each new error path, both sides of every
-conditional, and no commit that breaks an existing test.
+Run B5-B7 from `test-bootstrap-setup.md`.
 
 ### B8. Commit
 
@@ -1199,72 +1129,7 @@ Applied by the parent to the validated counts:
 
 ## Step 8.1: Plan Verification
 
-Automatically verify the plan's testing/verification steps using the `/qa-only` skill.
-
-### 1. Check for verification section
-
-Using the plan file already discovered in Step 8, look for a verification section. Match any of these headings: `## Verification`, `## Test plan`, `## Testing`, `## How to test`, `## Manual testing`, or any section with verification-flavored items (URLs to visit, things to check visually, interactions to test).
-
-**If no verification section found:** Skip with "No verification steps found in plan — skipping auto-verification."
-**If no plan file was found in Step 8:** Skip (already handled).
-
-### 2. Check for running dev server
-
-Before invoking browse-based verification, find the dev-server URL the way the project declares it — a hardcoded port list alone declares NO_SERVER on every project that runs somewhere else:
-
-1. **`CLAUDE.md` first.** Grep it for a dev-server URL or port (`localhost:<port>`, `dev server`, `bun run dev`). A URL the project documents beats any probe.
-2. **The plan file.** Its verification section usually names the URLs to visit — take the host and port from the first one.
-3. **Fallback probe.** Only if neither names a port, walk the common ones and report the first that answers:
-
-```bash
-_DEV_URL=""
-for _p in 3000 8080 5173 4000 4321 8000; do
-  _code=$(curl -s -o /dev/null -m 2 -w '%{http_code}' "http://localhost:$_p" 2>/dev/null)
-  case "$_code" in ""|000) continue ;; esac
-  _DEV_URL="http://localhost:$_p"
-  echo "DEV_SERVER: $_DEV_URL ($_code)"
-  break
-done
-[ -n "$_DEV_URL" ] || echo "NO_SERVER"
-```
-
-Carry the resolved URL forward as the base URL for step 3 — the probe's job is to produce a URL, not just a yes/no.
-
-**If NO_SERVER:** Skip with "No dev server detected — skipping plan verification. Run /qa separately after deploying."
-
-### 3. Invoke /qa-only inline
-
-Read the `/qa-only` skill from disk:
-
-```bash
-cat ${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/../qa-only/SKILL.md
-```
-
-**If unreadable:** Skip with "Could not load /qa-only — skipping plan verification."
-
-Follow the /qa-only workflow with these modifications:
-- **Skip the preamble** (already handled by /ship)
-- **Use the plan's verification section as the primary test input** — treat each verification item as a test case
-- **Use the detected dev server URL** as the base URL
-- **Skip the fix loop** — this is report-only verification during /ship
-- **Cap at the verification items from the plan** — do not expand into general site QA
-
-### 4. Gate logic
-
-- **All verification items PASS:** Continue silently. "Plan verification: PASS."
-- **Any FAIL:** Use AskUserQuestion:
-  - Show the failures with screenshot evidence
-  - RECOMMENDATION: Choose A if failures indicate broken functionality. Choose B if cosmetic only.
-  - Options:
-    A) Fix the failures before shipping (recommended for functional issues)
-    B) Ship anyway — known issues (acceptable for cosmetic issues)
-- **No verification section / no server / unreadable skill:** Skip (non-blocking).
-
-### 5. Include in PR body
-
-Add a `## Verification Results` section to the PR body (Step 19):
-- If verification ran: summary of results (N PASS, M FAIL, K SKIPPED)
-- If skipped: reason for skipping (no plan, no server, no verification section)
+Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/plan-verification.md` and follow it: it runs `/qa-only` on the plan's verification items. If the file cannot be read, **STOP** and report the error.
 
 {{include lib/snippets/prior-learnings.md}}
 ## Step 8.2: Scope Drift Detection
