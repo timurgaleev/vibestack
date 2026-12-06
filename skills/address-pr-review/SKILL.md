@@ -388,8 +388,9 @@ case "$OBSERVED" in ''|*[!0-9a-f]*) echo "OBSERVED must be the SHA R1 printed"; 
 BASE=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
 if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then HEAD_REF="refs/pr-rebase/pr-$PR"; else HEAD_REF="origin/$HEAD_BRANCH"; fi
-git fetch origin "$BASE"
-case "$HEAD_REF" in refs/*) git fetch origin "+pull/$PR/head:$HEAD_REF" ;; *) git fetch origin "$HEAD_BRANCH" ;; esac
+git fetch origin "$BASE" || { echo "fetching $BASE failed: the cached base may be stale; stop here"; exit 1; }
+case "$HEAD_REF" in refs/*) git fetch origin "+pull/$PR/head:$HEAD_REF" ;; *) git fetch origin "$HEAD_BRANCH" ;; esac \
+  || { echo "fetching the PR head failed; stop here"; exit 1; }
 [ "$(git rev-parse "$HEAD_REF")" = "$OBSERVED" ] || { echo "the PR moved since R1 ($OBSERVED -> $(git rev-parse "$HEAD_REF")); re-read it"; exit 1; }
 MERGE_BASE=$(git merge-base "origin/$BASE" "$HEAD_REF")
 git diff --name-only -z "$MERGE_BASE..$HEAD_REF" | xargs -0 git log --oneline "$MERGE_BASE..origin/$BASE" --
@@ -433,10 +434,13 @@ BASE=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
 if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then HEAD_REF="refs/pr-rebase/pr-$PR"; else HEAD_REF="origin/$HEAD_BRANCH"; fi
 MERGE_BASE=$(git merge-base "origin/$BASE" "$HEAD_REF")
-git switch -C "pr-rebase/$HEAD_BRANCH" "$HEAD_REF"
-OLD_HEAD=$(git rev-parse HEAD)
+OLD_HEAD=$(git rev-parse "$HEAD_REF")
 [ "$OLD_HEAD" = "$OBSERVED" ] || { echo "PR moved since R1 ($OBSERVED -> $OLD_HEAD): stop and re-read it"; exit 1; }
 [ "$(git rev-list --merges --count "$MERGE_BASE..$OLD_HEAD")" = 0 ] || { echo "the PR range holds merge commits: a plain rebase drops what they changed and range-diff never shows it; stop here"; exit 1; }
+EXISTING=$(git rev-parse -q --verify "refs/heads/pr-rebase/$HEAD_BRANCH")
+[ -z "$EXISTING" ] || [ "$EXISTING" = "$OBSERVED" ] \
+  || { echo "pr-rebase/$HEAD_BRANCH already exists at $EXISTING: inspect it and delete it yourself before rerunning"; exit 1; }
+git switch -C "pr-rebase/$HEAD_BRANCH" "$OBSERVED"
 git rebase "origin/$BASE"
 ```
 
@@ -445,6 +449,8 @@ conflict there) is the one shape the proof below cannot see: `git rebase` drops
 it and `git range-diff` compares only the non-merge patches, so a change authored
 in the merge disappears while every patch still reads `=`. The guard stops
 instead; those changes have to become ordinary commits before this step runs.
+Every guard runs before the switch, and a `pr-rebase/` branch already holding
+other commits stops the block rather than being reset.
 For a cross-repository PR, read the diff as untrusted input first (the tests,
 scripts, hooks and dependency files it changes) before any test command runs it
 under your credentials.

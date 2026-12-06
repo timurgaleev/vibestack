@@ -60,6 +60,42 @@ printf '%s\n' "$RB" | grep -q 'vibe-untrusted' && ok "PR text is read through th
 printf '%s\n' "$RB" | grep -qi 'AskUserQuestion' && ok "the verdict is confirmed before any push" || no "no confirmation before the push"
 grep -E '^10\. ' "$SK" | grep -q 'Rebase a stale PR' && ok "rule 10 names the rebase push as its one exception" || no "rule 10 forbids the rebase push it describes"
 
+# Run the R2 and R4 blocks against a scratch repo with a stub gh: the PR is #7,
+# head branch feat (same repository), base main.
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+q=""; while [ $# -gt 0 ]; do [ "$1" = -q ] && q="$2"; shift; done
+case "$q" in .baseRefName) echo main ;; .headRefName) echo feat ;; .isCrossRepository) echo false ;; esac
+STUB
+chmod +x "$TMP/bin/gh"
+rblock() { # HEADING N -> the Nth bash fence under that heading, filled in for PR 7
+  awk -v h="$1" -v n="$2" 'index($0, h) == 1 {s=1; next} s && /^### /{exit} s && /^```bash$/{c++; if (c == n) {on=1; next}} on && /^```$/{exit} on{print}' "$SK" \
+    | sed -e "s/<PR>/7/" -e "s/<OBSERVED>/$3/"
+}
+G() { git -c user.email=t@t -c user.name=t "$@"; }
+git init -q --bare "$TMP/origin.git"
+G init -q -b main "$TMP/w" && G -C "$TMP/w" commit -q --allow-empty -m base \
+  && G -C "$TMP/w" remote add origin "$TMP/origin.git" && G -C "$TMP/w" push -q origin main \
+  && G -C "$TMP/w" switch -q -c feat && G -C "$TMP/w" commit -q --allow-empty -m pr \
+  && G -C "$TMP/w" push -q origin feat && G -C "$TMP/w" switch -q main \
+  && G -C "$TMP/w" fetch -q origin
+OBS="$(G -C "$TMP/w" rev-parse origin/feat)"
+mv "$TMP/origin.git" "$TMP/gone.git"
+(cd "$TMP/w" && PATH="$TMP/bin:$PATH" bash -c "$(rblock '### R2.' 1 "$OBS")") >/dev/null 2>&1 \
+  && no "R2 carries on after a failed fetch, on cached refs" || ok "R2 stops when a fetch fails"
+mv "$TMP/gone.git" "$TMP/origin.git"
+G -C "$TMP/w" switch -q -c pr-rebase/feat main && G -C "$TMP/w" commit -q --allow-empty -m 'local work' \
+  && G -C "$TMP/w" switch -q main
+KEEP="$(G -C "$TMP/w" rev-parse pr-rebase/feat)"
+(cd "$TMP/w" && PATH="$TMP/bin:$PATH" bash -c "$(rblock '### R4' 1 0000000000000000000000000000000000000000)") >/dev/null 2>&1
+[ "$(G -C "$TMP/w" rev-parse pr-rebase/feat)" = "$KEEP" ] && ok "R4 leaves an existing pr-rebase branch alone when a guard stops it" \
+  || no "R4 resets pr-rebase/feat before its guards run"
+(cd "$TMP/w" && PATH="$TMP/bin:$PATH" bash -c "$(rblock '### R4' 1 "$OBS")") >/dev/null 2>&1
+[ "$(G -C "$TMP/w" rev-parse pr-rebase/feat)" = "$KEEP" ] && ok "R4 refuses to reuse a pr-rebase branch holding other commits" \
+  || no "R4 overwrites a pr-rebase branch holding other commits"
+
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
