@@ -81,7 +81,7 @@ fabricate a score.
 
 ### Search before building
 
-Before building anything unfamiliar, search first (see the repo's `ETHOS.md`):
+Before building anything unfamiliar, search first:
 **Layer 1** (tried-and-true) — don't reinvent; **Layer 2** (new and popular) —
 scrutinize; **Layer 3** (first principles) — prize above all. When
 first-principles reasoning contradicts conventional wisdom, name it explicitly.

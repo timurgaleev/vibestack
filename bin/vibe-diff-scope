@@ -43,7 +43,7 @@ while IFS= read -r f; do
 
   # Frontend: styles, components, templates, markup
   case "$f" in
-    *.css|*.scss|*.less|*.sass|*.pcss|*.module.css|*.module.scss| \
+    *.css|*.scss|*.less|*.sass|*.pcss| \
     *.tsx|*.jsx|*.vue|*.svelte|*.astro| \
     *.erb|*.haml|*.slim|*.hbs|*.ejs|*.html| \
     tailwind.config.*|postcss.config.*| \
@@ -79,7 +79,7 @@ while IFS= read -r f; do
 
   # Migrations
   case "$f" in
-    db/migrate/*|*/migrations/*|alembic/*|prisma/migrations/*) MIGRATIONS=true ;;
+    db/migrate/*|*/migrations/*|alembic/*) MIGRATIONS=true ;;
   esac
 
   # API: routes, controllers, endpoints, schemas
@@ -90,7 +90,7 @@ while IFS= read -r f; do
 
   # Auth
   case "$f" in
-    *auth*|*session*|*jwt*|*oauth*|*permission*|*role*|*token*) AUTH=true ;;
+    *auth*|*session*|*jwt*|*permission*|*role*|*token*) AUTH=true ;;
   esac
 
   # Backend: any code. Include ESM/CJS + explicit-module TS so an ESM-only PR

@@ -779,6 +779,51 @@ o="$(cd "$DR/work/db" && "$BIN/vibe-diff-scope" main 2>&1)"
 printf '%s\n' "$o" | grep -qx 'SCOPE_FRONTEND=true' && printf '%s\n' "$o" | grep -qx 'SCOPE_AUTH=true' \
   && ok "diff-scope: a subdirectory with diff.relative still sees the whole repo" || no "diff-scope: diff.relative narrowed scope: $(printf '%s' "$o" | tr '\n' ' ')"
 
+# vibe-certify --help prints usage and exits 0 instead of treating --help as a target.
+o="$("$BIN/vibe-certify" --help 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && printf '%s\n' "$o" | grep -q '^Usage: vibe-certify' \
+  && ok "certify --help prints usage, exit 0" || no "certify --help: rc=$rc '$(printf '%s' "$o" | head -1)'"
+
+# JSONL append: a store whose last record lost its trailing newline (hand edit,
+# truncated write) must not glue the next record onto it. Each writer runs once,
+# the newline is stripped, the writer runs again: both records must parse.
+jsonl_rows() {
+  python3 -I -c 'import json,sys
+ok=bad=0
+for l in open(sys.argv[1],encoding="utf-8"):
+    l=l.strip()
+    if not l: continue
+    try: json.loads(l); ok+=1
+    except ValueError: bad+=1
+print(ok, bad)' "$1"
+}
+glue_case() {  # <label> <store file glob> <writer> <arg1> <arg2> [leading args...]
+  local label="$1" name="$2" writer="$3" a1="$4" a2="$5"; shift 5
+  local gh="$TMP/glue/$label" f r
+  mkdir -p "$gh/home" "$gh/work"
+  VIBESTACK_HOME="$gh/home" "$BIN/vibe-config" set telemetry on >/dev/null 2>&1
+  (cd "$gh/work" && VIBESTACK_HOME="$gh/home" "$BIN/$writer" "$@" "$a1") >/dev/null 2>&1
+  f="$(find "$gh/home" -name "$name" 2>/dev/null | head -1)"
+  [ -n "$f" ] || { no "$label: first append wrote no $name"; return; }
+  printf '%s' "$(cat "$f")" > "$f"
+  (cd "$gh/work" && VIBESTACK_HOME="$gh/home" "$BIN/$writer" "$@" "$a2") >/dev/null 2>&1
+  r="$(jsonl_rows "$f")"
+  [ "$r" = "2 0" ] && ok "$label: append after a missing newline keeps 2 records" \
+    || no "$label: append after a missing newline -> parseable/unparseable '$r'"
+}
+glue_case learnings-log learnings.jsonl vibe-learnings-log \
+  '{"skill":"learn","type":"pattern","key":"glue-a","insight":"first","confidence":5,"source":"observed"}' \
+  '{"skill":"learn","type":"pattern","key":"glue-b","insight":"second","confidence":5,"source":"observed"}'
+glue_case question-log question-log.jsonl vibe-question-log \
+  '{"skill":"ship","question_id":"ship:glue-a"}' '{"skill":"ship","question_id":"ship:glue-b"}'
+glue_case decision-log decisions.jsonl vibe-decision-log \
+  '{"decision":"glue first","scope":"repo"}' '{"decision":"glue second","scope":"repo"}'
+glue_case review-log '*-reviews.jsonl' vibe-review-log \
+  '{"skill":"review","status":"issues_found"}' '{"skill":"review","status":"issues_found"}'
+glue_case timeline-log timeline.jsonl vibe-timeline-log \
+  '{"skill":"ship","event":"glue-a"}' '{"skill":"ship","event":"glue-b"}'
+glue_case telemetry-log telemetry.jsonl vibe-telemetry-log glue-a glue-b --event-type run --skill glue
+
 echo
 echo "== summary =="
 echo "  passed: $pass"

@@ -27,6 +27,3 @@ ASCII, ≤64 chars, `-2`/`-3` suffix on collision). **Split-chain per-option
 calls are NEVER auto-decided** — even if a question preference would otherwise
 auto-pick, ask normally. The user's option set is sacred; restoring their
 sovereignty over the decision space is the entire point of splitting.
-
-**Full rule + worked examples + Hold/dependency/final-summary semantics:** see
-`docs/askuserquestion-split.md`. Read on demand when N>4.

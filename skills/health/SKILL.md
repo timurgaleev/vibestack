@@ -49,7 +49,8 @@ fi
 
 ## User-invocable
 When the user types `/health`, run this skill. `/health skills` runs
-[Target: skills](#target-skills) instead of Steps 1-6. `/health --fix` runs
+[Target: skills](#target-skills) instead of Steps 1-6, and `/health ci` runs
+[Target: ci](#target-ci). `/health --fix` runs
 [Mode: --fix](#mode---fix) instead of Steps 2-6.
 
 ---
@@ -104,7 +105,8 @@ command -v knip >/dev/null 2>&1 && echo "DEADCODE: knip"
 [ -f package.json ] && grep -q '"knip"' package.json 2>/dev/null && echo "DEADCODE: npx knip"
 
 # Shell linting
-command -v shellcheck >/dev/null 2>&1 && ls *.sh scripts/*.sh bin/*.sh 2>/dev/null | sed -n '1p' | xargs -I{} echo "SHELL: shellcheck"
+# Tracked scripts at any depth; outside a git repo, the top-level, scripts/ and bin/ globs.
+command -v shellcheck >/dev/null 2>&1 && { git ls-files '*.sh' 2>/dev/null || ls *.sh scripts/*.sh bin/*.sh 2>/dev/null; } | sed -n '1p' | xargs -I{} echo "SHELL: shellcheck"
 )
 [ -n "$health_found" ] && printf '%s\n' "$health_found"
 
@@ -117,15 +119,12 @@ if ! printf '%s\n' "$health_found" | grep '^TEST: ' | grep -vq '^TEST: none ('; 
   health_missing test "${test_reason:-no scripts.test, pytest, Cargo.toml or go.mod}"
 fi
 printf '%s\n' "$health_found" | grep -q '^DEADCODE: ' || health_missing deadcode "knip neither on PATH nor in package.json"
-printf '%s\n' "$health_found" | grep -q '^SHELL: ' || health_missing shell "shellcheck not on PATH, or no *.sh in ., scripts/ or bin/"
+printf '%s\n' "$health_found" | grep -q '^SHELL: ' || health_missing shell "shellcheck not on PATH, or no tracked *.sh file"
 ```
 
 A `TEST: none (...)` line is not a command: the test category is missing, for the
 reason in parentheses. Every `MISSING:` category is unavailable (`null` in Step 3)
 and its reason goes into the dashboard's Unavailable line.
-
-Use Glob to search for shell scripts:
-- `**/*.sh` (shell scripts in the repo)
 
 After auto-detection, present the detected tools via AskUserQuestion:
 
@@ -135,7 +134,7 @@ After auto-detection, present the detected tools via AskUserQuestion:
 - Lint: `biome check .`
 - Tests: `bun test`
 - Dead code: `knip`
-- Shell lint: `shellcheck *.sh`
+- Shell lint: `shellcheck $(git ls-files '*.sh')`
 
 A) Looks right -- persist to CLAUDE.md and continue
 B) I need to adjust some tools (tell me which)
@@ -151,7 +150,7 @@ section in CLAUDE.md:
 - lint: biome check .
 - test: bun test
 - deadcode: knip
-- shell: shellcheck *.sh scripts/*.sh
+- shell: shellcheck $(git ls-files '*.sh')
 ```
 
 ---
@@ -487,6 +486,11 @@ Rules for every run:
   touched that your changed source now breaks.
 - **ENV, TIMEOUT or a missing secret** is reported with the log line that shows it.
   Never stub, mock or skip around it.
+- **ZERO_RUN** — a `test` check that exits 0 while its log shows it ran nothing
+  (0 tests, no test files found, collected 0 items) is red: fix the selector or
+  the test file.
+- **UNMAPPED** — a source file you changed that no test references (search the
+  test tree for its module or file name) is red: add a test that covers it.
 - **Never edit a test, a checker config or a script** (`package.json` scripts,
   lint rules, CI files, `## Health Stack`) to get green. Fix the source the check
   exercises; a wrong test is reported, not rewritten.
@@ -505,9 +509,76 @@ fix_ready '<check>' '<command>'
 if [ -z "$_fix_bad" ]; then echo "READY at tree $TREE_NOW"; else echo "NOT READY:$_fix_bad"; fi
 ```
 
-Report the `READY` or `NOT READY` line as printed, with each check's `FRESH` or
+A ZERO_RUN check or an UNMAPPED file makes the result `NOT READY: ZERO_RUN
+<check>` or `NOT READY: UNMAPPED <file>` whatever the ledger says. Otherwise
+report the `READY` or `NOT READY` line as printed, with each check's `FRESH` or
 `STALE` line, the pre-existing failures, and the files you changed. An edit after
 the last run makes it `NOT READY`: run the checks again rather than claiming it.
+
+---
+
+## Target: ci
+
+`/health ci` audits the repo's GitHub Actions for cost waste and hygiene. It runs
+instead of Steps 1-6 and writes no score and no history row.
+
+**Report-only.** Do not edit workflows, scripts or runner configs unless the user
+explicitly asks you to apply a fix after the report.
+
+**Checks.** Read every file under `.github/workflows/`, then the CI and billing
+scripts they call. Each finding cites `file:line` and the check ID:
+
+- **CI-00** — Weekly runner-minute/spend baseline jump (`>=+25%` vs median of last 4 saved snapshots; labeled `estimated_minutes_only` without CSV; guarded by 95% CI half-width).
+- **CI-01** — Static premium/`>=32 vCPU` labels + CSV effective `$/min` vs list/config rates (`>=1.15x` or silent Premium surcharge; monthly/export latency stated plainly; `unverified` without CSV).
+- **CI-02** — Redundant same-workflow full CI dispatches per merged PR (`>1.5x`, floor `>=5` PRs).
+- **CI-03a/b/c** — Low CI-reuse hit rate (`<70%`), 10 GB cache quota/unaccessed churn, and volatile cache write keys.
+- **CI-04** — Wall-clock sleeps, soaks, or unbounded polls on paid `>=8 vCPU` runners (resolves dynamic `runs-on` via runtime `job.labels`).
+- **CI-05** — Public-repo paid workflows eligible for free standard GitHub runners (account-wide concurrency evaluated as a set; private repos and GitHub larger runners are never called free).
+- **CI-06** — Missing/broken PR `concurrency: cancel-in-progress` plus runtime overlapping uncancelled PR runs.
+- **CI-07** — `>15%` failed/cancelled runner-minute waste (separates observed failed execution from avoidable cancel/repeat waste, deduplicated per job attempt).
+- **CI-08** — Repository CI/billing scripts (excluding tests) with silent pagination caps or silent zero-dollar error swallowing.
+
+There is no billing CSV and no saved snapshot here, so CI-00 and the CSV half of
+CI-01 are `unverified`: say so, never estimate them. A PR-triggered workflow with
+no `concurrency:` block, or one whose `cancel-in-progress` is not true for pull
+requests, is a CI-06 finding even when no run history is available.
+
+**Run history (one pass).** When `gh auth status` succeeds, read the last week of
+runs once and use only this output for CI-02, the runtime half of CI-06 and CI-07:
+
+```bash
+_RD=$(mktemp -d "${TMPDIR:-/tmp}/vibe-health-ci.XXXXXXXX") || { echo "RUNS: unavailable (mktemp failed)"; exit 0; }
+_R="$_RD/runs.json"
+gh run list --limit 200 --json databaseId,workflowName,event,headBranch,status,conclusion,createdAt,updatedAt \
+  > "$_R" 2> "$_R.err" \
+  && python3 -I -c 'import json, sys, datetime as dt
+runs = json.load(open(sys.argv[1]))
+cut = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
+week = [r for r in runs if dt.datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00")) >= cut]
+json.dump(week, open(sys.argv[1] + ".week", "w"))
+print(f"RUNS: {len(week)} in the last 7 days ({len(runs)} listed), in {sys.argv[1]}.week")' "$_R" \
+  || echo "RUNS: unavailable ($(head -1 "$_R.err" 2>/dev/null))"
+```
+
+Use only the `.week` file. When all 200 listed runs fall inside the week, the list
+was capped: say the window is partial. `RUNS: unavailable` makes the runtime checks
+`unverified`, never clean. These are run-level times: queue time is included and
+parallel jobs and attempts are not separated, so label the CI-07 percentage
+`estimated_wall_clock`, never runner-minutes.
+
+**Self-hosted runners.** A `runs-on` label that is not a GitHub-hosted image
+(`self-hosted`, an ARC scale set on EKS, a CodeBuild-hosted runner
+`codebuild-<project>-${{ github.run_id }}-...`) bills through AWS, not GitHub:
+CI-01 and CI-05 do not apply. Note instead whether the EKS node group or
+CodeBuild compute type is sized for the job and scales to zero when idle.
+
+**Report.**
+
+```
+CI AUDIT: <N> findings (<critical> critical, <high> high) — runs: <count|unavailable>
+| ID | Severity | File:line | Evidence | Fix |
+Unverified: <check IDs and why>
+```
 
 ---
 

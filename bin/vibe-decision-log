@@ -155,8 +155,13 @@ def branch() -> str:
 def append(slug_: str, event: dict) -> str:
     path = os.path.join(HOME, "projects", slug_, "decisions.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+    with open(path, "a+b") as f:
+        # A store whose last line lost its newline would glue this record onto it.
+        if f.tell():
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
     return path
 
 

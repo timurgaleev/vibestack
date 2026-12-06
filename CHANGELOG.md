@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.59.0 — 2026-12-06
+
+### Added
+
+- `/health ci` audits a repo's GitHub Actions for runner cost and hygiene,
+  report-only: missing PR `concurrency` cancel, sleeps and unbounded polls on
+  paid large runners, volatile cache keys, public repos on paid runners, silent
+  pagination caps in CI scripts, and one pass over the last week of runs for
+  redundant and wasted ones. Checks that need a billing CSV or past snapshots
+  say `unverified`, and self-hosted runners on EKS or CodeBuild get a sizing
+  note instead of GitHub billing checks.
+- The compliance runner's `--arm control` runs each level again with the rule
+  removed, so every cell reports rule vs control and the lift the rule itself
+  buys. Specs whose task is the skill's own command are skipped in the control
+  arm, where they would be no task at all.
+- `vibe-learnings-search --all` prints every entry, and `/learn prune` and
+  `/learn export` read the whole store with it instead of the first page.
+- One test command: `bun run test` (or `bash scripts/run-tests.sh`) runs every
+  suite, lists the ones that failed and exits non-zero. CI adds shellcheck,
+  actionlint and an osv-scanner job over both lockfiles, and a guard that fails
+  when a suite is missing from the workflow matrix.
+
+### Changed
+
+- CONTRIBUTING lists the real prerequisites (bash 4+, python3, and bun,
+  ripgrep, Playwright Chromium, shellcheck and actionlint to work on the pack),
+  and CLAUDE.md names the checks `/health` runs on this repo.
+- The telemetry epilogue no longer renders into every skill. Telemetry stays
+  opt-in and off by default; the helper and its config key remain.
+- `ip-address` and `nanoid` move to their fixed releases.
+
+### Fixed
+
+- `vibe-evidence run` with a single command string runs it with `pipefail`, so
+  `pytest | tee log` records the test's failure instead of `tee`'s success.
+- The JSONL writers (decisions, learnings, questions, reviews, telemetry,
+  timeline) start a new line when the store lost its trailing newline, instead
+  of gluing the new record onto the last one. A search over a store with
+  unparseable rows says how many it skipped, and `/learn prune` and export
+  treat that as a partial read.
+- `/health` finds tracked shell scripts in any directory, `--fix` no longer
+  reports READY when the test check ran nothing or a changed file has no test,
+  and `/health ci` keeps its run list in a private temp directory and labels
+  the CI-07 waste figure an estimate.
+- Shared skill text no longer links to files an installed skill cannot see,
+  and `vibe-lint-sources` fails on a relative `.md` link that does not resolve
+  inside the skill.
+- `vibe-render-skill` can render to `/dev/stdout`, `vibe-certify --help` prints
+  usage, the two `rm -rf` sites in `./install` refuse an empty root, and a skill
+  named like a host built-in command fails `test-skill-prefix`.
+
 ## 1.58.3 — 2026-12-06
 
 ### Fixed

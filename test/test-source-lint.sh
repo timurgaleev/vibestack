@@ -291,6 +291,22 @@ d=$(mkfix hostpathshapes); printf '%s\n' '# demo' 'D="${CLAUDE_SKILL_DIR:-~/.cla
 out=$(bash "$LINT" "$d" 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ok "a :- fallback, a glob, a <name> placeholder and a directory mention pass" || no "harmless install-path shapes flagged (rc=$rc): $out"
 
+# 20b. mdlinks: a relative .md link must resolve inside the installed skill
+#      directory. A link out of it (../../docs) or to a missing file is a finding;
+#      a snippet's link is checked in every skill that includes it.
+d=$(mkfix mdlinkbad); mkdir -p "$d/docs" "$d/skills/demo/refs"; : > "$d/docs/a.md"; : > "$d/skills/demo/refs/b.md"
+printf '%s\n' '# demo' 'See [a](../../docs/a.md#x).' 'See [m](missing.md).' 'See [b](refs/b.md) and [w](https://e.com/w.md).' \
+  '{{include lib/snippets/good.md}}' > "$d/skills/demo/SKILL.md"
+printf '%s\n' '# snip' 'See [s](session-host.md).' > "$d/lib/snippets/good.md"
+printf '%s\n' '# sub' 'Back to [b](b.md) and [up](../SKILL.md).' > "$d/skills/demo/refs/c.md"
+out=$(bash "$LINT" "$d" 2>&1); rc=$?
+[ "$rc" -eq 1 ] && grep -q 'SKILL.md:2: relative link ../../docs/a.md' <<<"$out" && grep -q 'SKILL.md:3: relative link missing.md' <<<"$out" \
+  && ok "a link out of the skill dir or to a missing file is a finding" || no "mdlinks missed a dead link (rc=$rc): $out"
+grep -q 'good.md:2: relative link session-host.md does not resolve in skills/demo' <<<"$out" \
+  && ok "a snippet link is checked in each including skill" || no "snippet link not checked: $out"
+grep -qE 'refs/b.md|e.com|c.md' <<<"$out" && no "a resolving or absolute link was flagged: $out" \
+  || ok "links that resolve inside the skill dir, and URLs, pass"
+
 # 21. An unknown flag is a usage error.
 out=$(bash "$LINT" --bogus 2>&1); rc=$?
 [ "$rc" -eq 2 ] && grep -q '^usage:' <<<"$out" && ok "an unknown flag exits 2 with usage" || no "unknown flag (rc=$rc): $out"

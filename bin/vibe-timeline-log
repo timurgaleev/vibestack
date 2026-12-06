@@ -128,6 +128,11 @@ except Exception:
 if secret_in_payload(raw, rec):
     sys.exit(0)
 rec.setdefault("ts", datetime.datetime.now(datetime.timezone.utc).isoformat())
-with open(path, "a", encoding="utf-8") as f:
-    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+with open(path, "a+b") as f:
+    # A store whose last line lost its newline would glue this record onto it.
+    if f.tell():
+        f.seek(-1, 2)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+    f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
 PY

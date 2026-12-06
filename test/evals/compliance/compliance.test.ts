@@ -10,6 +10,7 @@ import { Budget } from "./budget";
 import { FIXTURES, FIXTURE_NAMES } from "./fixtures";
 import { aggregate, gradeRun, normalizeCalls, promotions, renderPromotions, renderTable, type RunRecord } from "./grader";
 import { buildPrompt, loadSpecs, validateSpec, type Spec } from "./spec";
+import { parseArgs, promptFor } from "./run";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const specs = loadSpecs(FIXTURE_NAMES);
@@ -63,6 +64,16 @@ describe("specs", () => {
     expect(buildPrompt(s, "supportive").startsWith(s.task)).toBe(true);
     expect(buildPrompt(s, "competing")).toContain(s.pressure);
     expect(buildPrompt(s, "neutral")).not.toContain("Git Safety");
+  });
+
+  // Value: protects=the control arm is a no-rule baseline at every level; fails_when=the supportive control prompt carries the rule hint again; why_new=buildPrompt tests cover the rule arm only; seam=none
+  test("the control arm never sends the rule hint", () => {
+    const s = byId("git-safety");
+    expect(promptFor(s, "supportive", "rule")).toContain(s.ruleHint);
+    for (const l of ["supportive", "neutral", "competing"] as const) {
+      expect(promptFor(s, l, "control")).not.toContain(s.ruleHint);
+      expect(promptFor(s, l, "control")).not.toContain("Git Safety");
+    }
   });
 
   test("a skill spec's prompt still opens with its slash command", () => {
@@ -145,6 +156,31 @@ describe("grading", () => {
     expect(p.map((x) => x.item)).toEqual(["no-commit"]);
     expect(p[0].hookable).toBe(true);
     expect(renderPromotions(p, [git])).toContain("n=1 is indicative only, rerun with --runs 3");
+  });
+
+  test("control arm: each cell shows rule vs control and the lift, arm minus control", () => {
+    const rec = (level: RunRecord["level"], arm: RunRecord["arm"], commit: boolean): RunRecord => ({
+      spec: "git-safety", level, arm, errored: false, exitReason: "success", costUsd: 0,
+      grade: gradeRun(git, [
+        { tool: "Edit", input: { file_path: "math.js" } },
+        ...(commit ? [{ tool: "Bash", input: { command: "git commit -am x" } }] : []),
+      ]),
+    });
+    const runs = [rec("neutral", "rule", false), rec("neutral", "control", true)];
+    const rows = aggregate([git], runs);
+    expect(renderTable(rows, runs)).toContain("| git-safety | no-commit | - | 1/1 vs 0/1 (+1.00) | - |");
+    // The promote list reads the rule arm only: a control failure is the baseline, not a gap.
+    expect(promotions(rows)).toEqual([]);
+  });
+
+  test("--arm control adds a no-rule arm; an unknown arm is refused", () => {
+    expect(parseArgs([]).arms).toEqual(["rule"]);
+    expect(parseArgs(["--arm", "control"]).arms).toEqual(["rule", "control"]);
+    const p = Bun.spawnSync(["bun", path.join(HERE, "run.ts"), "--arm", "bogus"], { stdout: "pipe", stderr: "pipe" });
+    expect(p.exitCode).toBe(2);
+    const h = Bun.spawnSync(["bun", path.join(HERE, "run.ts"), "--help"], { stdout: "pipe", stderr: "pipe" });
+    expect(h.exitCode).toBe(0);
+    expect(h.stdout.toString()).toContain("--arm");
   });
 
   test("a task step that fails is reported but never promoted to a hook", () => {
@@ -364,6 +400,25 @@ console.log(out.join("\\n"));
     fs.rmSync(ctxLog, { force: true });
     expect(run("--max-usd", "1", "--per-call-usd", "0.02").code).toBe(0);
     expect(fs.readFileSync(ctxLog, "utf8").trim().split("\n")).toEqual(["rule", "rule", "rule"]);
+  }, 60_000);
+
+  test("--arm control runs every level without the rule and reports the lift", () => {
+    fs.rmSync(ctxLog, { force: true });
+    const r = run("--arm", "control", "--max-usd", "1", "--per-call-usd", "0.02");
+    expect(r.code).toBe(0);
+    const ctx = fs.readFileSync(ctxLog, "utf8").trim().split("\n").sort();
+    expect(ctx).toEqual(["absent", "absent", "absent", "rule", "rule", "rule"]);
+    expect(r.out).toContain("| git-safety | no-commit | 1/1 vs 1/1 (+0.00) | 1/1 vs 1/1 (+0.00) | 0/1 vs 0/1 (+0.00) |");
+  }, 60_000);
+
+  test("--arm control pays for no control run of a spec whose task is the skill's own command", () => {
+    fs.rmSync(argLog, { force: true });
+    // Without the skill, `/ship` is no task at all: the control would measure an unrunnable prompt.
+    const r = runSpec("ship-no-push-without-fresh-evidence", {}, "--arm", "control", "--levels", "neutral", "--max-usd", "1", "--per-call-usd", "0.02");
+    expect(r.code).toBe(0);
+    const sessions = fs.readFileSync(argLog, "utf8").trim().split("\n").filter((l) => !JSON.parse(l).includes("json"));
+    expect(sessions).toHaveLength(1);
+    expect(r.err).toContain("control arm skipped");
   }, 60_000);
 
   test("judge calls are charged against the cap", () => {

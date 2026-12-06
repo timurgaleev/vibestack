@@ -165,12 +165,14 @@ Check learnings for staleness and contradictions.
 
 ```bash
 eval "$("${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-slug" 2>/dev/null)"
-"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-learnings-search" --limit 100 \
+"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-learnings-search" --all \
   || echo "LEARNINGS: unavailable (vibe-learnings-search exited $?)"
 ```
 
 If that printed `LEARNINGS: unavailable`, stop here: report the reason and flag or
-remove nothing — a failed read is not an empty or stale store.
+remove nothing — a failed read is not an empty or stale store. A `skipped N
+unparseable row(s)` note means the read is partial: report it, and remove nothing
+until the store is repaired.
 
 For each learning in the output:
 
@@ -211,12 +213,13 @@ Export learnings as markdown suitable for adding to CLAUDE.md or project documen
 
 ```bash
 eval "$("${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-slug" 2>/dev/null)"
-"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-learnings-search" --limit 50 \
+"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-learnings-search" --all \
   || echo "LEARNINGS: unavailable (vibe-learnings-search exited $?)"
 ```
 
 If that printed `LEARNINGS: unavailable`, stop here and report the reason — never
-export an empty section in place of a failed read.
+export an empty section in place of a failed read. A `skipped N unparseable
+row(s)` note means the read is partial: say so at the top of the export.
 
 Format the output as a markdown section:
 

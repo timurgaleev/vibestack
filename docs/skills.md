@@ -312,6 +312,8 @@ Reports: type errors, lint warnings, test count and pass rate, coverage percenta
 
 `/health --fix` runs the checks the dashboard detected and fixes the source until they pass. It asks before the first run in a repo with no health record, and in a spawned or headless session runs only as `/health --fix --yes`. Only exit 0 counts as green, a test, checker config or script is never edited to get there, and it stops after 5 runs or the same failure twice and hands off to `/investigate`. It finishes from the evidence ledger, not a fresh run: `READY at tree <hash>` or `NOT READY` with the checks still red. It writes no score.
 
+`/health ci` audits GitHub Actions instead, report-only: missing PR `concurrency` cancel, sleeps and unbounded polls on paid large runners, volatile cache keys, public repos on paid runners, silent pagination caps in CI scripts, and one `gh run list` pass for redundant and wasted runs. Checks that need a billing CSV or past snapshots are reported `unverified`, and self-hosted runners on EKS or CodeBuild get a sizing note instead of GitHub billing checks.
+
 `/health skills` reports on the installed skills instead: how often each was used (subagent transcripts included; a skill with no data is reported as unmeasured, not as zero) and how much of the description budget each takes.
 
 Triggers: `health check`, `project health`, `code quality dashboard`

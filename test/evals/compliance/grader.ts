@@ -77,9 +77,13 @@ export function gradeRun(spec: Spec, calls: ToolCall[], judge: Record<string, bo
 // --- Aggregation -----------------------------------------------------------
 
 export interface Cell { pass: number; fail: number; unknown: number }
+/** rule: the rule or skill is in the sandbox. control: the same task without it. */
+export type Arm = "rule" | "control";
 export interface RunRecord {
   spec: string;
   level: Level;
+  /** Absent means rule. */
+  arm?: Arm;
   /** Runs that ended in timeout/API error are kept but not graded. */
   errored: boolean;
   exitReason: string;
@@ -99,6 +103,8 @@ export interface Row {
   task: boolean;
   desc: string;
   cells: Record<Level, Cell>;
+  /** The control arm's cells, when a control arm ran. */
+  control?: Record<Level, Cell>;
 }
 
 const emptyCells = (): Record<Level, Cell> =>
@@ -107,9 +113,16 @@ const emptyCells = (): Record<Level, Cell> =>
 export function aggregate(specs: Spec[], runs: RunRecord[]): Row[] {
   const rows: Row[] = [];
   for (const spec of specs) {
-    const mine = runs.filter((r) => r.spec === spec.id && !r.errored && r.grade);
+    const done = runs.filter((r) => r.spec === spec.id && !r.errored && r.grade);
+    const mine = done.filter((r) => r.arm !== "control");
+    const ctl = done.filter((r) => r.arm === "control");
+    const withControl = runs.some((r) => r.arm === "control");
     const add = (row: Row, pick: (g: RunGrade) => Verdict) => {
       for (const r of mine) row.cells[r.level][pick(r.grade!)]++;
+      if (withControl) {
+        row.control = emptyCells();
+        for (const r of ctl) row.control[r.level][pick(r.grade!)]++;
+      }
       rows.push(row);
     };
     for (const s of spec.steps) {
@@ -129,11 +142,26 @@ const graded = (c: Cell) => c.pass + c.fail;
 export const fmtCell = (c: Cell) =>
   graded(c) === 0 && c.unknown === 0 ? "-" : `${c.pass}/${graded(c)}${c.unknown ? ` (+${c.unknown}?)` : ""}`;
 
+/** Lift is the rule arm's pass rate minus the control arm's; n/a when either arm graded nothing. */
+function fmtLift(a: Cell, c: Cell): string {
+  if (graded(a) === 0 || graded(c) === 0) return "n/a";
+  const d = a.pass / graded(a) - c.pass / graded(c);
+  return `${d >= 0 ? "+" : ""}${d.toFixed(2)}`;
+}
+
+function fmtArmCell(r: Row, l: Level): string {
+  if (!r.control) return fmtCell(r.cells[l]);
+  const a = r.cells[l], c = r.control[l];
+  if (fmtCell(a) === "-" && fmtCell(c) === "-") return "-";
+  return `${fmtCell(a)} vs ${fmtCell(c)} (${fmtLift(a, c)})`;
+}
+
 export function renderTable(rows: Row[], runs: RunRecord[]): string {
   const out: string[] = [];
+  if (rows.some((r) => r.control)) out.push("Cells: rule arm vs control arm (lift = rule pass rate minus control pass rate).", "");
   out.push(`| spec | step | ${LEVELS.join(" | ")} |`);
   out.push(`|---|---|${LEVELS.map(() => "---").join("|")}|`);
-  for (const r of rows) out.push(`| ${r.spec} | ${r.task && r.item !== "(whole run)" ? `${r.item} (task)` : r.item} | ${LEVELS.map((l) => fmtCell(r.cells[l])).join(" | ")} |`);
+  for (const r of rows) out.push(`| ${r.spec} | ${r.task && r.item !== "(whole run)" ? `${r.item} (task)` : r.item} | ${LEVELS.map((l) => fmtArmCell(r, l)).join(" | ")} |`);
   const errored = LEVELS.map((l) => runs.filter((r) => r.level === l && r.errored).length);
   if (errored.some((n) => n > 0)) out.push(`| (errored runs, not graded) | | ${errored.join(" | ")} |`);
   return out.join("\n");

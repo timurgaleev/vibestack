@@ -266,5 +266,7 @@ print(json.dumps(entry, separators=(',', ':')))
 PYEOF
 ) || exit 1
 
+# A store whose last line lost its newline would glue this record onto it.
+if [ -s "$LEARN_FILE" ] && [ -n "$(tail -c1 "$LEARN_FILE")" ]; then echo >> "$LEARN_FILE"; fi
 echo "$ENTRY" >> "$LEARN_FILE"
 echo "Logged: $(echo "$ENTRY" | python3 -I -c "import sys,json; e=json.load(sys.stdin); print(f\"{e.get('type','?')} / {e.get('key','?')} (confidence {e.get('confidence','?')}/10)\")")"

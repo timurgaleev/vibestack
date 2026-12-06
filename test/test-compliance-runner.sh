@@ -17,7 +17,9 @@
 #     --max-budget-usd, and the runner stops at the USD cap;
 #   - a session or judge call that reports no cost is booked at its full
 #     allowance, judge calls count against the cap, and a rule spec's source
-#     is the session's CLAUDE.md.
+#     is the session's CLAUDE.md;
+#   - --arm control runs each level again without the rule (no CLAUDE.md, no
+#     skill) and every cell reports rule vs control with the lift.
 #
 # The paid runner itself is `bun run test:compliance`; it is never part of CI.
 set -euo pipefail
@@ -30,6 +32,9 @@ if ! command -v bun >/dev/null 2>&1; then
 fi
 
 bun test "$ROOT/test/evals/compliance/"
+
+bun "$ROOT/test/evals/compliance/run.ts" --help | grep -q -- '--arm rule|control' \
+  || { echo "FAIL: --help does not list --arm"; exit 1; }
 
 grep -q '"test:compliance": "bun run test/evals/compliance/run.ts"' "$ROOT/package.json" \
   || { echo "FAIL: package.json lacks the test:compliance script"; exit 1; }

@@ -103,6 +103,23 @@ else
   no "re-anchor note guard"
 fi
 
+# A skill named like a host built-in command is shadowed by it (or shadows it),
+# so typing the slash command runs something other than the skill.
+BUILTINS="run init loop schedule simplify code-review security-review debug batch verify"
+builtin_collisions() {  # <repo-root> -> one line per skill named like a built-in
+  local b
+  for b in $BUILTINS; do [ -f "$1/skills/$b/SKILL.md" ] && echo "$b"; done
+  return 0
+}
+echo
+echo "== built-in command names =="
+t="$TMP/builtin"; mkskill "$t" verify 100 with-note
+out="$(builtin_collisions "$t")"
+[ "$out" = "verify" ] && ok "a skill named like a built-in is caught" || no "built-in collision missed: '$out'"
+out="$(builtin_collisions "$TREE")"
+[ -z "$out" ] && ok "no skill is named like a built-in command" \
+  || no "skills named like built-ins: $(printf '%s' "$out" | tr '\n' ' ')"
+
 echo
 echo "== summary =="
 echo "  passed: $pass"

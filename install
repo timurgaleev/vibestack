@@ -803,7 +803,7 @@ prune_legacy_root() {
       if [ "$DRY_RUN" = "1" ]; then
         echo "  would prune superseded: $legacy/$name"
       else
-        rm -rf "$legacy/$name" 2>/dev/null && pruned=$((pruned + 1))
+        rm -rf "${legacy:?}/$name" 2>/dev/null && pruned=$((pruned + 1))
       fi
     fi
   done <<< "$(vibestack_owned_names)"
@@ -844,7 +844,7 @@ prune_removed_skills() {
       if [ "$DRY_RUN" = "1" ]; then
         echo "  would remove withdrawn skill: $root/$name"
       else
-        rm -rf "$root/$name" 2>/dev/null && pruned=$((pruned + 1))
+        rm -rf "${root:?}/$name" 2>/dev/null && pruned=$((pruned + 1))
       fi
     done < "$manifest"
   fi
