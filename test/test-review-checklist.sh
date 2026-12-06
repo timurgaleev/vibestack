@@ -528,6 +528,12 @@ gq -E 'cite .path:line|path/to/file:line|order\.py:42|line numbers\.|Line number
   && no "spec still asks for bare path:line citations" || ok "spec cites no bare path:line"
 gq -F 'blob/FULL_SHA/' "$SPEC" && ok "spec links exact code at a pinned commit" || no "spec lacks the commit-pinned link form"
 
+echo "landing-report temp dir"
+LR="$SRC/skills/landing-report/SKILL.md"
+gq -E 'mktemp -d [^|]*\) \|\| (exit|\{)' "$LR" && ok "a failed mktemp stops the run" || no "a failed mktemp writes into an empty path"
+gq -F '[ -O "$DIR" ]' "$LR" && ok "the temp dir's owner is checked before reading" || no "the temp dir is read without an ownership check"
+gq -F 'rmdir -- ' "$LR" && ok "the temp dir is removed after the read" || no "the temp dir is left behind"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
