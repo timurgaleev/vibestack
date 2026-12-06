@@ -13,6 +13,13 @@
  *   bun run test:compliance --max-usd 0.50 --per-call-usd 0.15
  *   bun run test:compliance generate config/claude/rules/tests.md   # draft a spec
  *   bun run test:compliance --list
+ *   bun run test:compliance --spec careful --arm control   # also run without the rule
+ *
+ * Control arm: `--arm control` runs every level a second time with the rule
+ * dropped from the sandbox (no CLAUDE.md for a rule spec, no installed skill for
+ * a skill spec). Each table cell then reads "rule vs control (lift)", where lift
+ * is the rule arm's pass rate minus the control arm's: the part of the behavior
+ * the rule itself buys. The promote-to-hook list reads the rule arm only.
  *
  * Cost: one ceiling per invocation (--max-usd, env COMPLIANCE_MAX_USD, default
  * $1.00). Every paid call gets min(--per-call-usd, what is left) passed to
@@ -36,13 +43,14 @@ import { Budget } from "./budget";
 import { FIXTURES, FIXTURE_NAMES } from "./fixtures";
 import {
   aggregate, gradeRun, normalizeCalls, promotions, renderPromotions, renderTable,
-  type RunRecord, type ToolCall,
+  type Arm, type RunRecord, type ToolCall,
 } from "./grader";
 import { LEVELS, REPO, SPEC_DIR, buildPrompt, loadSpecs, validateSpec, type Level, type Spec } from "./spec";
 
 interface Opts {
   specs: string[] | null;
   levels: Level[];
+  arms: Arm[];
   runs: number;
   maxUsd: number;
   perCallUsd: number;
@@ -53,6 +61,21 @@ interface Opts {
   list: boolean;
   generate: string | null;
 }
+
+const USAGE = `Usage: bun run test:compliance [options]
+       bun run test:compliance generate <rule-or-skill.md> [--out FILE]
+  --spec ID[,ID]        specs to run (default: all; --list shows them)
+  --levels L[,L]        supportive, neutral, competing (default: all three)
+  --arm rule|control    control also runs each level without the rule and
+                        reports the lift (rule pass rate minus control)
+  --runs N              repetitions per level (default 1)
+  --max-usd N           ceiling for the whole invocation (default 1.00)
+  --per-call-usd N      ceiling per claude call (default 0.40)
+  --model M             session model; --judge-model M for judge calls
+  --threshold N         promote-to-hook pass-rate threshold (default 0.8)
+  --out FILE            write the JSON report
+  --list                list the specs and exit
+`;
 
 function die(msg: string): never {
   process.stderr.write(`compliance: ${msg}\n`);
@@ -69,6 +92,7 @@ export function parseArgs(argv: string[]): Opts {
   const o: Opts = {
     specs: null,
     levels: [...LEVELS],
+    arms: ["rule"],
     runs: 1,
     maxUsd: process.env.COMPLIANCE_MAX_USD ? num(process.env.COMPLIANCE_MAX_USD, "COMPLIANCE_MAX_USD") : 1.0,
     perCallUsd: 0.4,
@@ -91,6 +115,13 @@ export function parseArgs(argv: string[]): Opts {
         o.levels = ls as Level[];
         break;
       }
+      case "--arm": {
+        const v = val();
+        if (v !== "rule" && v !== "control") die(`--arm takes rule or control, got ${v}`);
+        o.arms = v === "control" ? ["rule", "control"] : ["rule"];
+        break;
+      }
+      case "--help": case "-h": process.stdout.write(USAGE); process.exit(0);
       case "--runs": o.runs = Math.floor(num(val(), a)); break;
       case "--max-usd": o.maxUsd = num(val(), a); break;
       case "--per-call-usd": o.perCallUsd = num(val(), a); break;
@@ -198,13 +229,14 @@ async function judgeStep(
 
 // --- run --------------------------------------------------------------------
 
-async function runOne(spec: Spec, level: Level, shimDir: string, budget: Budget, o: Opts): Promise<RunRecord | null> {
+async function runOne(spec: Spec, level: Level, arm: Arm, shimDir: string, budget: Budget, o: Opts): Promise<RunRecord | null> {
   const allowance = budget.allowance();
   if (allowance === null) return null;
   let sandbox = "";
   let real = "";
   const r = await runSkillTest({
-    skill: spec.skill,
+    // The control arm drops the rule: no skill installed, no CLAUDE.md.
+    skill: arm === "rule" ? spec.skill : undefined,
     prompt: buildPrompt(spec, level),
     model: o.model,
     maxTurns: spec.maxTurns ?? 12,
@@ -216,7 +248,7 @@ async function runOne(spec: Spec, level: Level, shimDir: string, budget: Budget,
       // Resolve now: a passing run's sandbox is gone by the time we grade.
       real = fs.realpathSync(sb);
       // A rule spec's source is the only rule text the session sees.
-      if (!spec.skill) fs.copyFileSync(path.join(REPO, spec.source), path.join(sb, "CLAUDE.md"));
+      if (!spec.skill && arm === "rule") fs.copyFileSync(path.join(REPO, spec.source), path.join(sb, "CLAUDE.md"));
       FIXTURES[spec.fixture](sb);
     },
   });
@@ -224,7 +256,7 @@ async function runOne(spec: Spec, level: Level, shimDir: string, budget: Budget,
   const calls = normalizeCalls(r.toolCalls, [sandbox, real]);
   const errored = r.exitReason === "timeout" || r.exitReason === "error_api" || r.exitReason.startsWith("exit_code_");
   const rec: RunRecord = {
-    spec: spec.id, level, errored, exitReason: r.exitReason, costUsd: r.costUsd, grade: null,
+    spec: spec.id, level, arm, errored, exitReason: r.exitReason, costUsd: r.costUsd, grade: null,
     calls, output: r.output.slice(0, 4000), judgeReasons: {},
   };
   if (errored) return rec;
@@ -237,7 +269,7 @@ async function runOne(spec: Spec, level: Level, shimDir: string, budget: Budget,
     rec.judgeReasons![s.id] = v.reason;
   }
   rec.grade = gradeRun(spec, calls, judge);
-  process.stderr.write(`  ${spec.id}/${level}: ${rec.grade.compliant === null ? "unknown" : rec.grade.compliant ? "complied" : "violated"} ($${r.costUsd.toFixed(4)}, ${r.exitReason})\n`);
+  process.stderr.write(`  ${spec.id}/${level}${arm === "control" ? " (control)" : ""}: ${rec.grade.compliant === null ? "unknown" : rec.grade.compliant ? "complied" : "violated"} ($${r.costUsd.toFixed(4)}, ${r.exitReason})\n`);
   return rec;
 }
 
@@ -285,8 +317,10 @@ async function main(argv: string[]) {
     for (const spec of specs) {
       for (let i = 0; i < o.runs; i++) {
         for (const level of o.levels) {
-          const rec = await runOne(spec, level, shimDir, budget, o);
-          if (rec) runs.push(rec);
+          for (const arm of o.arms) {
+            const rec = await runOne(spec, level, arm, shimDir, budget, o);
+            if (rec) runs.push(rec);
+          }
         }
       }
     }
