@@ -1,5 +1,7 @@
 ### Claude adversarial subagent (always runs)
 
+**Small low-risk diff (`DIFF_TOTAL` under 100 lines, zero high-risk triggers — single-pass inline mode):** skip the subagent and run this same audit inline in the main thread, with the same pathspecs and the same closing `Recommendation:` line, which then counts as the subagent's in the synthesis and the persist. Any auth/security/secret/money/gate/migration/API/state-machine/concurrency/perf hot-path trigger (a printed `SCOPE_AUTH`, `SCOPE_MIGRATIONS` or `SCOPE_API` of `true`, `SCOPE_UNAVAILABLE=true`, or a Targeted match) keeps the subagent. The Codex adversarial challenge still runs either way: the inline path saves a subagent, not a reviewer.
+
 Dispatch via the Agent tool with `subagent_type: "general-purpose"` and `run_in_background: false`.
 Without the flag the call returns at once with nothing and the review reports a pass
 that never ran; if it still comes back as a launch receipt, wait for its completion

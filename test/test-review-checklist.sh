@@ -439,6 +439,21 @@ SEV="$(section "$CL" '## Severity Classification')"
 printf '%s\n' "$SEV" | gq -i 'never downgrade' && ok "checklist severity: a verified defect in a Pass 2 category stays CRITICAL" \
   || no "checklist severity rates a verified Pass 2 defect INFORMATIONAL"
 
+echo "Review completion contract"
+[ "$(grep -c '^## Done means' "$TMP/review.md")" = 1 ] && ok "review has one Done means block" || no "review has no Done means block"
+DM="$(awk '/^## Done means/{on=1;next} on && /^## /{exit} on{print}' "$TMP/review.md")"
+for marker in 'SPECIALISTS:' 'EDGE_CASE_AUDIT:' 'OUTSIDE_VOICE:' 'REVIEW_REPORT:'; do
+  printf '%s\n' "$DM" | gq -F "$marker" && ok "Done means names marker $marker" || no "Done means lacks marker $marker"
+done
+printf '%s\n' "$DM" | gq -i 'skipped.*reason' && ok "a missing marker is reported as skipped with its reason" || no "no skipped-with-reason rule"
+for s in review ship; do
+  INL="$(awk '/^### Claude adversarial subagent/{on=1;next} on && /^### /{exit} on{print}' "$TMP/$s.md")"
+  printf '%s\n' "$INL" | gq -i 'under 100 lines' && printf '%s\n' "$INL" | gq -i 'Codex adversarial challenge still runs' \
+    && ok "$s: a small low-risk diff runs the audit inline and keeps the Codex pass" || no "$s: no small-diff inline path that keeps Codex"
+done
+gq -F 'Flag a shared-code opportunity only when it passes all five checks' "$TMP/review.md" \
+  && ok "review carries the shared-code rubric" || no "review lacks the shared-code rubric"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
