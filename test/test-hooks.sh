@@ -392,17 +392,18 @@ rm -f "$VIBESTACK_HOME/careful-patterns.txt"
 echo "careful — escaped-quote extractor (the bypass)"
 # grep -o '"command":"[^"]*"' truncates at the first escaped quote, so each of
 # these reached the pattern checks as a harmless prefix and returned {}.
-assert_decision "quoted arg then rm -rf /"      "$CAREFUL" '{"tool_input":{"command":"git commit -m \"wip\" && rm -rf /"}}' ask
-assert_decision "bash -c \"rm -rf /\""          "$CAREFUL" '{"tool_input":{"command":"bash -c \"rm -rf /\""}}' ask
-assert_decision "echo then rm -rf ~"            "$CAREFUL" '{"tool_input":{"command":"echo \"x\"; rm -rf ~"}}' ask
+assert_decision "quoted arg then rm -rf /"      "$CAREFUL" '{"tool_input":{"command":"git commit -m \"wip\" && rm -rf /"}}' deny
+assert_decision "bash -c \"rm -rf /\""          "$CAREFUL" '{"tool_input":{"command":"bash -c \"rm -rf /\""}}' deny
+assert_decision "echo then rm -rf ~"            "$CAREFUL" '{"tool_input":{"command":"echo \"x\"; rm -rf ~"}}' deny
 
 echo "careful — deny tier"
 assert_decision "rm -rf / denied"               "$CAREFUL" '{"tool_input":{"command":"rm -rf /"}}' deny
 assert_decision "rm -rf ~ denied"               "$CAREFUL" '{"tool_input":{"command":"rm -rf ~"}}' deny
 assert_decision "sudo rm -rf / denied"          "$CAREFUL" '{"tool_input":{"command":"sudo rm -rf /"}}' deny
 assert_decision "quoted rm -rf \"/\" denied"    "$CAREFUL" '{"tool_input":{"command":"rm -rf \"/\""}}' deny
-# Compound commands are not eligible for the deny tier — they fall back to ask.
-assert_decision "compound rm falls back to ask" "$CAREFUL" '{"tool_input":{"command":"cd /tmp && rm -rf /"}}' ask
+# Each statement of a compound command is read on its own, so the deny tier
+# reaches a root delete wherever it sits.
+assert_decision "compound rm -rf / denied"      "$CAREFUL" '{"tool_input":{"command":"cd /tmp && rm -rf /"}}' deny
 
 echo "careful — force-push destinations, standing on the default branch"
 # The deny needs the current branch to BE the default, so build a throwaway repo
@@ -456,6 +457,99 @@ assert_decision_in "$FORCE_REPO" "git -C other push --force reads other's branch
 echo "careful — the home directory written out in full"
 assert_decision "rm -rf \$HOME denied"          "$CAREFUL" "{\"tool_input\":{\"command\":\"rm -rf $HOME\"}}" deny
 assert_decision "someone else's home only asks" "$CAREFUL" '{"tool_input":{"command":"rm -rf /Users/not-the-current-user"}}' ask
+
+echo "careful — scratch, caches and build output delete without asking"
+careful_rows "$TMPHOME" <<'CASES'
+allow	rm -rf /tmp/build-123
+allow	rm -rf /tmp/vibe-test-abc /tmp/out.json
+allow	cd /tmp && rm -rf repro
+allow	T=$(mktemp -d) && cd "$T" && git clone -q https://example.com/y.git && rm -rf "$T"
+allow	rm -rf /var/tmp/cache-1
+allow	D=/tmp/scratch; rm -rf $D && mkdir -p $D
+allow	rm -rf ~/.cache/pip
+allow	rm -rf .pytest_cache .mypy_cache htmlcov build/ dist/ *.egg-info
+allow	rm -rf /tmp/x 2>/dev/null; mkdir -p /tmp/x
+allow	TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT; ls
+allow	cd app && rm -rf node_modules
+allow	python3 -m pytest -q; rm -rf /tmp/pytest-of-user
+allow	cd /tmp/x && make 2>&1 | tee log && rm -rf repro
+allow	rm -f ./tmp.log
+allow	rm /tmp/x.log
+allow	rm -f "${OUT:?}"
+allow	find . -name '*.pyc' -delete
+allow	find /tmp -name 'x*' -delete
+allow	git commit -m "rm -rf ~/"
+allow	git push origin feature && tail -f log
+allow	git push --force --dry-run origin main
+allow	echo "DROP TABLE users" > notes.md
+allow	grep -rn "DROP TABLE" tests/
+CASES
+
+echo "careful — deletes that still ask"
+careful_rows "$TMPHOME" <<'CASES'
+ask	rm -rf /tmp
+ask	rm -rf /tmp/*
+ask	rm -rf "$UNSET/"
+ask	rm -rf $TMPDIR/x
+ask	cd /tmp && rm -rf *
+ask	rm -rf /tmp/x ~/work
+ask	rm -rf src
+ask	(cd /tmp/build && make) && rm -rf src
+ask	x=$(cd /tmp && pwd); rm -rf src
+ask	cd /tmp/nope; rm -rf src
+ask	cd /tmp/x || rm -rf src
+ask	D=/tmp/x; D=src; rm -rf "$D"
+ask	T=$(mktemp -d); rm -rf "$T/"
+ask	find /var/log -name '*.gz' -delete
+ask	find . -name node_modules -prune -exec rm -rf {} +
+ask	shred -u ~/.ssh/id_rsa
+ask	unlink /etc/hosts
+ask	rm -f /etc/hosts.bak
+ask	rm -f "$OUT"
+ask	git push -f origin feature && tail -f log
+ask	psql -c "DROP TABLE users"
+CASES
+
+echo "careful — the scratch exemption cannot be talked into a real delete"
+careful_rows "$TMPHOME" <<'CASES'
+ask	D=$(mktemp -d); D=$HOME/work; rm -rf "$D"
+ask	D=$(mktemp -d); for D in ~/work; do rm -rf "$D"; done
+ask	rm -rf /tmp/../Users/someone
+ask	rm -rf "$NEVER_SET/cache"
+CASES
+SYMDIR=$(mktemp -d /tmp/careful-sym.XXXXXX)
+mkdir -p "$TMPHOME/outside/sub"
+ln -s "$TMPHOME/outside" "$SYMDIR/link"
+_sym_payload() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+assert_decision_in "$TMPHOME" "rm -rf through a symlinked /tmp folder asks" "$(_sym_payload "rm -rf $SYMDIR/link/sub")" ask
+assert_decision_in "$TMPHOME" "rm -rf of a /tmp symlink with a trailing slash asks" "$(_sym_payload "rm -rf $SYMDIR/link/")" ask
+assert_decision_in "$TMPHOME" "rm -rf of the /tmp symlink itself passes" "$(_sym_payload "rm -rf $SYMDIR/link")" allow
+rm -rf "$SYMDIR"
+
+echo "careful — deny tier in any command shape"
+careful_rows "$TMPHOME" <<'CASES'
+deny	rm -rf tests/ patches/ plan/ ~/
+deny	rm -rf ~/.config ~/.aws
+deny	rm -rf /etc
+deny	rm -rf ~/.ssh
+deny	/bin/rm -rf ~/Desktop/*
+deny	bash -c 'rm -rf ~/'
+deny	sudo rm -rf /usr
+deny	\rm -rf ~
+deny	echo ok; rm -rf $HOME
+deny	rm -rf / --no-preserve-root
+deny	rm -rf node_modules || rm -rf /
+deny	rm / -rf --no-preserve-root
+deny	sudo rm ~ -r
+deny	sudo -u root rm -rf /
+deny	dd if=/dev/zero of=/dev/sda bs=1M
+deny	sudo mkfs.ext4 /dev/sdb1
+deny	wipefs -a /dev/sdb
+deny	diskutil eraseDisk APFS Blank disk2
+deny	rm -rf /data && dd if=/dev/zero of=/dev/sda
+deny	git push -f origin main
+deny	git push --force origin +HEAD:master
+CASES
 
 echo "careful — obfuscation and unreadable input"
 assert_decision "IFS word-splitting asks"       "$CAREFUL" '{"tool_input":{"command":"rm${IFS}-rf${IFS}/"}}' ask
@@ -514,7 +608,7 @@ ask	PowerShell	iex "something"
 ask	PowerShell	. ([scriptblock]::Create("Remove-Item x -Recurse"))
 ask	PowerShell	Invoke-Command { Remove-Item x -Recurse }
 ask	PowerShell	Start-Process cmd -ArgumentList "/c rd /s /q C:\x"
-ask	PowerShell	git push --force origin main
+deny	PowerShell	git push --force origin main
 ask	PowerShell	git reset --hard HEAD~3
 ask	PowerShell	Remove-Item x –Recurse
 ask	PowerShell	del /s /q C:\x
