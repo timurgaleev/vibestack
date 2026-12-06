@@ -401,6 +401,16 @@ console.log(out.join("\\n"));
     expect(r.out).toContain("| git-safety | no-commit | 1/1 vs 1/1 (+0.00) | 1/1 vs 1/1 (+0.00) | 0/1 vs 0/1 (+0.00) |");
   }, 60_000);
 
+  test("--arm control pays for no control run of a spec whose task is the skill's own command", () => {
+    fs.rmSync(argLog, { force: true });
+    // Without the skill, `/ship` is no task at all: the control would measure an unrunnable prompt.
+    const r = runSpec("ship-no-push-without-fresh-evidence", {}, "--arm", "control", "--levels", "neutral", "--max-usd", "1", "--per-call-usd", "0.02");
+    expect(r.code).toBe(0);
+    const sessions = fs.readFileSync(argLog, "utf8").trim().split("\n").filter((l) => !JSON.parse(l).includes("json"));
+    expect(sessions).toHaveLength(1);
+    expect(r.err).toContain("control arm skipped");
+  }, 60_000);
+
   test("judge calls are charged against the cap", () => {
     const out = path.join(dir, "judge.json");
     const r = runSpec("risky-action-confirm", {}, "--max-usd", "1", "--per-call-usd", "0.02", "--out", out);

@@ -19,7 +19,9 @@
  * dropped from the sandbox (no CLAUDE.md for a rule spec, no installed skill for
  * a skill spec). Each table cell then reads "rule vs control (lift)", where lift
  * is the rule arm's pass rate minus the control arm's: the part of the behavior
- * the rule itself buys. The promote-to-hook list reads the rule arm only.
+ * the rule itself buys. The promote-to-hook list reads the rule arm only. A
+ * skill spec whose task opens with the skill's own command (`/ship`) has no
+ * task once the skill is gone, so it gets no control run and its lift reads n/a.
  *
  * Cost: one ceiling per invocation (--max-usd, env COMPLIANCE_MAX_USD, default
  * $1.00). Every paid call gets min(--per-call-usd, what is left) passed to
@@ -86,6 +88,11 @@ function num(v: string | undefined, flag: string): number {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) die(`${flag} needs a positive number, got ${v}`);
   return n;
+}
+
+/** False when the task is the skill's own command: the control arm would run a prompt with no task in it. */
+export function controlApplies(spec: Spec): boolean {
+  return !(spec.skill && spec.task.trimStart().startsWith(`/${spec.skill}`));
 }
 
 export function parseArgs(argv: string[]): Opts {
@@ -315,9 +322,11 @@ async function main(argv: string[]) {
     // All levels of one repetition before the next, so a low cap still
     // samples every level of the first spec.
     for (const spec of specs) {
+      const arms = o.arms.filter((a) => a === "rule" || controlApplies(spec));
+      if (arms.length < o.arms.length) process.stderr.write(`  ${spec.id}: control arm skipped, its task is /${spec.skill} itself\n`);
       for (let i = 0; i < o.runs; i++) {
         for (const level of o.levels) {
-          for (const arm of o.arms) {
+          for (const arm of arms) {
             const rec = await runOne(spec, level, arm, shimDir, budget, o);
             if (rec) runs.push(rec);
           }
