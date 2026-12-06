@@ -568,7 +568,7 @@ _careful_rm() {
 # outside this session's folder. find -exec rm -r asks unless every start
 # path is scratch.
 _careful_del() {
-  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0 named=0
+  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0 named=0 wide=0
   local starts=()
   while [ "$k" -lt "$n" ]; do
     t="${T[$k]}"; k=$((k + 1))
@@ -611,8 +611,10 @@ _careful_del() {
                   done ;;
               esac
             fi ;;
+          # An alternative or a negation widens the match past the -name prefix.
+          -o|-or|-not|'!'|',') stop=1; wide=1 ;;
           -name) stop=1; [[ ${T[$k]:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._-]+ ]] && named=1 ;;
-          -*|'('|'!'|'\('|')') stop=1 ;;
+          -*|'('|'\('|')') stop=1 ;;
           *) if [ "$stop" -eq 0 ]; then starts[$nf]="$t"; nf=$((nf + 1)); fi ;;
         esac ;;
     esac
@@ -627,7 +629,7 @@ _careful_del() {
       while [ "$k" -lt "$nf" ]; do
         t="${starts[$k]}"; k=$((k + 1))
         # The temp root itself, narrowed by -name to one tool's own prefix.
-        if [ "$named" -eq 1 ]; then
+        if [ "$named" -eq 1 ] && [ "$wide" -eq 0 ]; then
           case "${t%/}" in
             /tmp|/var/tmp|/private/tmp|/private/var/tmp|'$TMPDIR'|'${TMPDIR}'|'${TMPDIR:-/tmp}') continue ;;
           esac

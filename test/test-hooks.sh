@@ -538,6 +538,9 @@ allow	_VH="${VIBESTACK_HOME:-$HOME/.vibestack}"; rm -f "$_VH/gc-entry.txt"
 allow	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/projects/$SLUG/"*-$BRANCH-ceo-handoff-*.md 2>/dev/null || true
 allow	R=$(git rev-parse --show-toplevel); F="$R/.vibestack/tmp/focus.md"; T="$F.resp"; rm -f "$T" "$F"
 ask	find /tmp -name '*' -exec rm -rf {} +
+ask	find /tmp -name 'vibe-x.*' -o -name '*' -exec rm -rf {} +
+ask	find /tmp ! -name 'vibe-x.*' -exec rm -rf {} +
+ask	find /tmp -name 'vibe-x.*' -o -path '*' -exec rm -rf {} +
 ask	find "$TMPDIR" -name '*.log' -exec rm -rf {} +
 deny	find ~ -maxdepth 1 -name 'iac-review.*' -exec rm -rf {} +
 ask	P="$(mktemp -d)"; read P; rm -rf "$P"
