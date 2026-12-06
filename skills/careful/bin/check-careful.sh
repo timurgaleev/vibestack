@@ -267,7 +267,7 @@ _careful_find_tmpvars() {
     ra="(^|[[:space:];&|(])${name}[+]?="
     re0="(^|[[:space:];&|(])${name}=(\"\"|'')?([[:space:];&|)]|\$)"
     ru="[\$][{]?${name}[}]?[\"']?/"
-    rb="(^|[^\$A-Za-z0-9_{])${name}([^A-Za-z0-9_=+]|\$)"
+    rb="(^|[^\$A-Za-z0-9_{])${name}([^A-Za-z0-9_=+:]|\$)"
     [[ $after =~ $ra ]] && continue
     [[ $before =~ $ru ]] && continue
     while [[ $before =~ $re0 ]]; do before="${before/"${BASH_REMATCH[0]}"/ }"; done
@@ -282,20 +282,28 @@ _careful_is_tmpvar() { case "$_TMPVARS" in *" $1 "*) return 0 ;; esac; return 1;
 
 # A $VAR-led word: _R is the word with VAR's value from an assignment in the
 # same command, or the word unchanged with _RISK guarded (${VAR:?}) or
-# unguarded (an unset VAR turns "$VAR/" into "/").
+# unguarded (an unset VAR turns "$VAR/" into "/"). A value that is itself
+# "$OTHER..." is followed up to three steps; _R stops at a mktemp variable, and
+# an unresolvable step leaves _R as far as it got, with _RISK set.
+_RX_VAR_LEAD='^[$]([A-Za-z_][A-Za-z0-9_]*)([^A-Za-z0-9_].*)?$|^[$][{]([A-Za-z_][A-Za-z0-9_]*)[}](.*)$'
 _careful_resolve() {
   _R="$1"; _RISK=""
   [[ $1 =~ $_RX_VAR ]] || return 0
-  local name="${BASH_REMATCH[1]}" guard="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
-  local re="(^|[[:space:];&|(])${name}=(\"(/tmp/|/var/tmp/)[^\"${_BT}(]*\"|(/tmp/|/var/tmp/)[^[:space:];&|()\"'${_BT}]*|\"[^\"\$]*\"|'[^']*'|[^[:space:];&|\$()\"'${_BT}]+)([[:space:];&|)]|\$)"
-  if [[ $CMD_MEDIUM =~ $re ]]; then
+  local name="${BASH_REMATCH[1]}" guard="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}" i re again
+  for i in 1 2 3; do
+    re="(^|[[:space:];&|(])${name}=(\"(/tmp/|/var/tmp/)[^\"${_BT}(]*\"|(/tmp/|/var/tmp/)[^[:space:];&|()\"'${_BT}]*|\"[^\"\$]*\"|\"[\$][{]?[A-Za-z_][A-Za-z0-9_]*[}]?[^\"\$${_BT}(]*\"|\"[\$][{]VIBESTACK_HOME:-[\$]HOME/[.]vibestack[}]\"|'[^']*'|[^[:space:];&|\$()\"'${_BT}]+)([[:space:];&|)]|\$)"
+    if ! [[ $CMD_MEDIUM =~ $re ]]; then
+      if [ -n "$guard" ]; then _RISK=guarded; else _RISK=unguarded; fi
+      return 0
+    fi
     _careful_strip "${BASH_REMATCH[2]}"
-    local again="(^|[[:space:];&|(])${name}=.*[[:space:];&|(]${name}="
+    again="(^|[[:space:];&|(])${name}=.*[[:space:];&|(]${name}="
     if [[ $CMD_MEDIUM =~ $again ]]; then _RISK=unguarded; return 0; fi
     _R="$_S$rest"
-    return 0
-  fi
-  if [ -n "$guard" ]; then _RISK=guarded; else _RISK=unguarded; fi
+    [[ $_R =~ $_RX_VAR_LEAD ]] || return 0
+    name="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"; rest="${BASH_REMATCH[2]}${BASH_REMATCH[4]}"; guard=""
+    _careful_is_tmpvar "$name" && return 0
+  done
   return 0
 }
 
@@ -395,6 +403,10 @@ _careful_rm_safe() {
     [ -z "$_RISK" ] || return 1
     t="$_R"
     case "/$t/" in */../*) return 1 ;; esac
+    if [[ $t =~ $_RX_VAR ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}"; then
+      case "${BASH_REMATCH[3]}" in ''|/[A-Za-z0-9._-]*) return 0 ;; esac
+      return 1
+    fi
   fi
   _careful_tmp_ok "$t" && return 0
   [[ $t =~ $_RX_CACHE ]] && return 0
@@ -405,6 +417,11 @@ _careful_rm_safe() {
   return 1
 }
 
+# The pack's own state folder, and the per-repo .vibestack/tmp: a single file
+# there is the pack's to delete. Only non-recursive deletes read these.
+_RX_PACK_STATE='^([$][{]VIBESTACK_HOME:-([$]HOME|[$][{]HOME[}]|~)/[.]vibestack[}]|(~|[$]HOME|[$][{]HOME[}])/[.]vibestack)/[^[:space:]]+$'
+_RX_PACK_TMP='^[^[:space:]]*/[.]vibestack/tmp/[^/[:space:]]+$'
+
 # A delete target outside this session's folder: an absolute or ~ path that is
 # not scratch or a cache, a path climbing out with .., a device node, a
 # relative path after a cd into a system folder, or a word led by a variable
@@ -413,16 +430,19 @@ _careful_outside() {
   local t="$1"
   [ -n "$t" ] || return 1
   case "/$t/" in */../*) return 0 ;; esac
+  [[ $t =~ $_RX_PACK_STATE ]] && return 1
   [[ $t =~ $_RX_DEV_NODE ]] && return 0
   case "$t" in /dev/*|/proc/*|/tmp|/tmp/|/var/tmp|/var/tmp/|/private/tmp|/private/tmp/) return 1 ;; esac
   [[ $t =~ $_RX_TMP_SIB ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 1
   if [[ $t =~ $_RX_VAR ]]; then
     _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 1
     _careful_resolve "$t"
+    case "/$_R/" in */../*) return 0 ;; esac
+    [[ $_R =~ $_RX_PACK_STATE || $_R =~ $_RX_PACK_TMP ]] && return 1
+    [[ $_R =~ $_RX_VAR_LEAD ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}${BASH_REMATCH[3]}" && return 1
     [ "$_RISK" = unguarded ] && return 0
     [ "$_RISK" = guarded ] && return 1
     t="$_R"
-    case "/$t/" in */../*) return 0 ;; esac
   fi
   _careful_tmp_ok "$t" && return 1
   [[ $t =~ $_RX_CACHE ]] && return 1
@@ -476,6 +496,19 @@ _careful_cd() {
   return 0
 }
 
+# A raw word whose quotes do not balance (one ' or " outside the other kind).
+_careful_closes_quote() {
+  local w="$1" i c sq=0 dq=0
+  for ((i = 0; i < ${#w}; i++)); do
+    c="${w:i:1}"
+    case "$c" in
+      "'") [ "$dq" -eq 0 ] && sq=$((1 - sq)) ;;
+      '"') [ "$sq" -eq 0 ] && dq=$((1 - dq)) ;;
+    esac
+  done
+  [ "$sq" -eq 1 ] || [ "$dq" -eq 1 ]
+}
+
 # rm from word K of the statement: flags anywhere, every other word a target.
 _careful_rm() {
   local k="$1" t q="" rec=0 nt=0 skip=0
@@ -494,7 +527,17 @@ _careful_rm() {
       -*) case "${t#-}" in *[!a-zA-Z]*|'') ;; *[rR]*) rec=1 ;; esac ;;
       '>'|'>>'|'<'|[0-9]'>'|[0-9]'>>') skip=1 ;;
       [0-9]'>'*|[0-9]'<'*|'>'*|'<'*) ;;
-      *) tg[$nt]="$t"; nt=$((nt + 1)) ;;
+      *) tg[$nt]="$t"; nt=$((nt + 1))
+         # trap 'echo; rm -rf "$T"' EXIT: a word that closes an outer quote, and
+         # only signal names after it, ends rm's arguments.
+         if _careful_closes_quote "${RW[$((k - 1))]}"; then
+           local j="$k" sig=1
+           while [ "$j" -lt "$n" ]; do
+             case "${RW[$j]}" in EXIT|INT|TERM|HUP|QUIT|ERR|RETURN|DEBUG|[0-9]|SIG[A-Z]*) ;; *) sig=0; break ;; esac
+             j=$((j + 1))
+           done
+           [ "$sig" -eq 1 ] && k=$n
+         fi ;;
     esac
   done
   # xargs rm -rf: the targets arrive on stdin, unseen.
@@ -516,7 +559,7 @@ _careful_rm() {
 # outside this session's folder. find -exec rm -r asks unless every start
 # path is scratch.
 _careful_del() {
-  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0
+  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0 named=0
   local starts=()
   while [ "$k" -lt "$n" ]; do
     t="${T[$k]}"; k=$((k + 1))
@@ -559,6 +602,7 @@ _careful_del() {
                   done ;;
               esac
             fi ;;
+          -name) stop=1; [[ ${T[$k]:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._-]+ ]] && named=1 ;;
           -*|'('|'!'|'\('|')') stop=1 ;;
           *) if [ "$stop" -eq 0 ]; then starts[$nf]="$t"; nf=$((nf + 1)); fi ;;
         esac ;;
@@ -573,6 +617,13 @@ _careful_del() {
       k=0
       while [ "$k" -lt "$nf" ]; do
         t="${starts[$k]}"; k=$((k + 1))
+        # The temp root itself, narrowed by -name to one tool's own prefix.
+        if [ "$named" -eq 1 ]; then
+          case "${t%/}" in
+            /tmp|/var/tmp|/private/tmp|/private/var/tmp|'$TMPDIR'|'${TMPDIR}'|'${TMPDIR:-/tmp}') continue ;;
+          esac
+          [ -n "$_TMPROOT" ] && [ "${t%/}" = "$_TMPROOT" ] && continue
+        fi
         _careful_outside "$t" && _OUTSIDE=1
         if [ "$rrec" -eq 1 ]; then
           _careful_is_root "$t" && _HI_RM_ROOT=1
@@ -1097,7 +1148,16 @@ if [ -z "$WARN" ] && printf '%s' "$CMD_MEDIUM" | tr ';&|' '\n\n\n' \
   WARN="Destructive: package publish is public and cannot be cleanly taken back."
 fi
 
-if [ -z "$WARN" ] && printf '%s' "$CMD_MEDIUM" | grep -qE "${_GIT}worktree[[:space:]]+remove([[:space:]]+${_ARG})*[[:space:]]+(-f|--force)${_END}" 2>/dev/null; then
+# A worktree in scratch (git worktree remove --force "$WT", WT under a mktemp
+# folder) is the session's own; one remove per command, force before the path.
+_WT_RX="worktree[[:space:]]+remove[[:space:]]+(-f|--force)[[:space:]]+([^[:space:];&|)]+)"
+_WT_SCRATCH=0
+if [[ $CMD_MEDIUM =~ $_WT_RX ]]; then
+  _careful_strip "${BASH_REMATCH[2]}"
+  _wt_rest="${CMD_MEDIUM#*"${BASH_REMATCH[0]}"}"
+  [[ ${CMD_MEDIUM%%"${BASH_REMATCH[0]}"*}$_wt_rest =~ worktree[[:space:]]+remove ]] || { _careful_rm_safe "$_S" && _WT_SCRATCH=1; }
+fi
+if [ -z "$WARN" ] && [ "$_WT_SCRATCH" -eq 0 ] && printf '%s' "$CMD_MEDIUM" | grep -qE "${_GIT}worktree[[:space:]]+remove([[:space:]]+${_ARG})*[[:space:]]+(-f|--force)${_END}" 2>/dev/null; then
   WARN="Destructive: git worktree remove --force deletes the worktree with its uncommitted and untracked files."
 fi
 

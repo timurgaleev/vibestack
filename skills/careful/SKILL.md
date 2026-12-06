@@ -193,7 +193,12 @@ A recursive delete passes when every target is one of these, in any command shap
 
 - Build output: `node_modules`, `.next`, `dist`, `__pycache__`, `.cache`, `build`, `.turbo`, `coverage`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`, `htmlcov`, `.eggs`, `.venv`, `venv`, `*.egg-info`
 - Caches: `~/.cache`, `~/.npm`, `~/.bun/install/cache`, `~/.cargo/registry`, `~/.local/share/uv`, `~/Library/Caches`
-- Scratch: a path under `/tmp`, `/var/tmp` or your own `$TMPDIR` (not the folder itself or a bare `/tmp/*`), a variable assigned once in the same command from `mktemp` (`T=$(mktemp -d); trap 'rm -rf "$T"' EXIT`; an earlier `T=""` is fine) and a `"$T.suffix"` file beside it, and relative paths after a `cd` into scratch chained with `&&`
+- Scratch: a path under `/tmp`, `/var/tmp` or your own `$TMPDIR` (not the folder itself or a bare `/tmp/*`), a variable assigned once in the same command from `mktemp` (`T=$(mktemp -d); trap 'rm -rf "$T"' EXIT`; an earlier `T=""` is fine) and a `"$T.suffix"` file beside it, a variable assigned once from `"$T/name"`, a `find` of the temp folder itself narrowed by `-name` to a fixed prefix (`find "${TMPDIR:-/tmp}" -name 'tool.??????' -exec rm -rf {} +`), and relative paths after a `cd` into scratch chained with `&&`
+- `git worktree remove --force` of a worktree inside scratch (the only `worktree remove` in the command)
+
+A single-file delete (`rm -f`, no `-r`) also passes for the pack's own state:
+`${VIBESTACK_HOME:-$HOME/.vibestack}/...`, `~/.vibestack/...` and a repo's
+`.vibestack/tmp/<file>`.
 
 Scratch never covers a path with `..`, a folder on the way down that is a
 symlink, a variable assigned again after `mktemp` or written any other way

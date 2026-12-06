@@ -512,6 +512,34 @@ ask	git push -f origin feature && tail -f log
 ask	psql -c "DROP TABLE users"
 CASES
 
+echo "careful — the pack's own cleanup shapes pass (Codex blocks every ask)"
+TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
+allow	P="$(mktemp -d)" || exit 1; trap 'rm -rf "$P"' EXIT; echo "P: $P"
+allow	P="$(mktemp -d)" || exit 1; trap 'echo bye; rm -rf "$P"' EXIT INT TERM
+ask	P="$(mktemp -d)" || exit 1; trap 'echo bye; rm -rf "$P"' ~/work
+ask	P="$(mktemp -d)"; rm -rf "$P"'x' ~/work
+allow	find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'iac-review.??????' -mmin +60 -exec rm -rf {} + 2>/dev/null
+allow	find /tmp -maxdepth 1 -name 'vibe-x.*' -exec rm -rf {} +
+allow	P="$(mktemp -d)" || exit 1; WT="$P/base"; trap 'git worktree remove --force "$WT" >/dev/null 2>&1; rm -rf "$P"' EXIT
+allow	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/.update-check-stamp" "${VIBESTACK_HOME:-$HOME/.vibestack}/update-snoozed"
+allow	_VH="${VIBESTACK_HOME:-$HOME/.vibestack}"; rm -f "$_VH/gc-entry.txt"
+allow	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/projects/$SLUG/"*-$BRANCH-ceo-handoff-*.md 2>/dev/null || true
+allow	R=$(git rev-parse --show-toplevel); F="$R/.vibestack/tmp/focus.md"; T="$F.resp"; rm -f "$T" "$F"
+ask	find /tmp -name '*' -exec rm -rf {} +
+ask	find "$TMPDIR" -name '*.log' -exec rm -rf {} +
+deny	find ~ -maxdepth 1 -name 'iac-review.*' -exec rm -rf {} +
+ask	P="$(mktemp -d)"; read P; rm -rf "$P"
+allow	P="$(mktemp -d)" || exit 1; WT="$P/base"; trap 'git worktree remove --force "$WT"' EXIT; git worktree add --detach "$WT" main
+ask	P="$(mktemp -d)" || exit 1; WT="$P/base"; git worktree remove --force "$WT"; git worktree remove --force ../other
+ask	WT="$P/base"; git worktree remove --force "$WT"
+ask	P="$(mktemp -d)"; WT="$P/../x"; git worktree remove --force "$WT"
+ask	git worktree remove --force ../other
+ask	rm -rf "${VIBESTACK_HOME:-$HOME/.vibestack}/projects"
+ask	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/../.ssh/id_rsa"
+ask	R=$(pwd); F="$R/.vibestack/tmp/../../src/main.c"; rm -f "$F"
+ask	F="$R/src/main.c"; rm -f "$F"
+CASES
+
 echo "careful — the scratch exemption cannot be talked into a real delete"
 careful_rows "$TMPHOME" <<'CASES'
 ask	D=$(mktemp -d); D=$HOME/work; rm -rf "$D"
