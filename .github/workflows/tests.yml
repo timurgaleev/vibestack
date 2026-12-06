@@ -28,6 +28,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         suite:
           - test-hooks.sh
+          - test-careful-replay.sh
           - test-render-skill.sh
           - test-source-lint.sh
           - test-skill-size.sh
