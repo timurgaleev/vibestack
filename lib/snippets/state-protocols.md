@@ -85,12 +85,3 @@ your own model: lean into your known strengths, and where a skill step has a
 known failure mode for your model, prefer the more reliable path. vibestack ships
 no heavy per-model patch registry — this is a model-level self-adjustment, not a
 file lookup.
-
-### Telemetry (run last)
-
-Telemetry is opt-in and off by default. When enabled (`vibe-config set telemetry
-on`), record the skill outcome at the end of the workflow — never blocks:
-
-```bash
-"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-telemetry-log" --event-type skill_run --skill <skill-name> --outcome <done|blocked|partial> 2>/dev/null || true
-```
