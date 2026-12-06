@@ -51,6 +51,7 @@ implementing, investigate before fixing, review before shipping.
 | Get a second opinion from a different model | `codex` or `claude` — by host, see below |
 | Audit security | `cso` |
 | QA a running web app | `qa` (fixes), `qa-only` (report) |
+| Integration-test external APIs, webhooks or AWS calls without live keys | `digital-twin` |
 | Drive a browser, scrape a page, pair a remote agent | `browse`, `scrape`, `open-browser`, `pair-agent` |
 | Test logged-in pages with your real browser's cookies | `connect-chrome`, `setup-browser-cookies` |
 | Turn a browse or scrape flow that worked into a skill | `skillify` |

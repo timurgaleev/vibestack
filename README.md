@@ -12,7 +12,7 @@
 
 ## What is vibestack?
 
-Sixty-two commands for AI coding assistants, each one a file your agent reads and
+Sixty-three commands for AI coding assistants, each one a file your agent reads and
 exposes by name. You type `/review` instead of "check my code," and a written
 process runs: read the diff, look for the things that actually break, report with
 evidence. Same for planning, debugging, security, shipping.
@@ -121,6 +121,7 @@ standing rules.
 | `/kb-review` | RAG and Knowledge Base review: chunking, tenant filters, recall@5 | |
 | `/connect-review` | Review an Amazon Connect IVR: flows, Lex, latency, cost per contact | |
 | `/agent-eval` | Build and run an eval harness for an agent or prompt, with a gate | |
+| `/digital-twin` | Integration-test APIs, webhooks and AWS calls against contract-checked local fakes, no live keys | |
 | `/mcp-review` | Audit an MCP server: tools, auth, validation, injection surface | |
 | `/telegram` | Read, transcribe and send Telegram messages as your own account | |
 | `/careful` `/freeze` `/guard` | Refuse destructive commands and edits outside a boundary | |
