@@ -2566,7 +2566,7 @@ export function buildFetchHandler(cfg: ServerConfig): ServerHandle {
         //    helper (hard-fails the bind, cleans up both ngrok and the Bun
         //    listener on any post-bind failure, shares an in-flight start).
         const started = await startTunnel({ fetchHandler: makeFetchHandler('tunnel'), authtoken });
-        if (!started.ok) {
+        if (started.ok === false) {
           return new Response(JSON.stringify({
             error: started.stage === 'bind'
               ? `Failed to bind tunnel listener: ${started.error.message}`
@@ -3258,7 +3258,7 @@ export async function start() {
         fetchHandler: handle.fetchTunnel,
         authtoken,
       });
-      if (!started.ok) {
+      if (started.ok === false) {
         console.error(`[browse] Failed to start tunnel: ${started.error.message}`);
       }
     }
