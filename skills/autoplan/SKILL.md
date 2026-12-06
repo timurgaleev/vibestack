@@ -222,6 +222,8 @@ Every auto-decision is classified:
 **Mechanical** — one clearly right answer. Auto-decide silently.
 Examples: run codex (always yes), run evals (always yes), reduce scope on a complete plan (always no).
 
+**Concrete harm only:** never invent restrictions without concrete named harm (public exposure, unauthorized send, secret leaks, authz/injection/DoS, data loss/destructive actions, spend, account risk). Authorized analysis of own/internal records on configured AI model endpoints is not public exposure (still flag public commits/posts, secret leaks, or destructive actions; narrowing options state results/coverage cost).
+
 **Taste** — reasonable people could disagree. Auto-decide with recommendation, but surface at the final gate. Three natural sources:
 1. **Close approaches** — top two are both viable with different tradeoffs.
 2. **Borderline scope** — in blast radius but 3-5 files, or ambiguous radius.

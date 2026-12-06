@@ -454,6 +454,16 @@ done
 gq -F 'Flag a shared-code opportunity only when it passes all five checks' "$TMP/review.md" \
   && ok "review carries the shared-code rubric" || no "review lacks the shared-code rubric"
 
+echo "Concrete harm only"
+for f in skills/plan-ceo-review/SKILL.md skills/plan-eng-review/SKILL.md skills/autoplan/SKILL.md skills/review/specialists/security.md; do
+  gq -i 'Concrete harm only' "$SRC/$f" && gq -i 'configured AI model endpoints' "$SRC/$f" \
+    && ok "$f: restrictions need a named concrete harm" || no "$f: no concrete-harm rule"
+done
+for f in skills/plan-ceo-review/SKILL.md skills/plan-eng-review/SKILL.md; do
+  gq -F 'never default `(recommended)` without named harm' "$SRC/$f" \
+    && ok "$f: a narrowing option is never recommended without a named harm" || no "$f: narrowing options can be recommended without harm"
+done
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \

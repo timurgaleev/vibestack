@@ -204,6 +204,8 @@ continue the review.
 If none was produced (user may have cancelled), proceed with standard review.
 
 ### Step 0: Scope Challenge
+**Concrete harm only:** never invent restrictions without concrete named harm (public commits/posts, external send, secrets, authz/injection, destructive actions, spend, account risk); authorized analysis on configured AI model endpoints is not public exposure (still flag opt-outs); narrowing options state coverage cost and never default `(recommended)` without named harm.
+
 Before reviewing anything, answer these questions:
 1. **What existing code already partially or fully solves each sub-problem?** Can we capture outputs from existing flows rather than building parallel ones?
 2. **What is the minimum set of changes that achieves the stated goal?** Flag any work that could be deferred without blocking the core objective. Be ruthless about scope creep.
