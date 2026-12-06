@@ -1,48 +1,46 @@
 /**
  * `scroll <sel>` scrolls that element into view whether or not --times and
  * --wait come with it; the selector is never mistaken for a flag value.
+ *
+ * The tab is a recording stand-in: what this protects is which argument
+ * reaches scrollIntoViewIfNeeded. A real page added nothing but Playwright's
+ * stability wait, which timed out at random on CI runners.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import * as fs from 'node:fs';
-import { chromium, type Browser, type Page } from 'playwright';
+import { describe, expect, test } from 'bun:test';
 
-import { TabSession } from '../src/tab-session';
 import { handleWriteCommand } from '../src/write-commands';
 
-const chromiumPath = (() => { try { return chromium.executablePath(); } catch { return ''; } })();
-
-describe.skipIf(!chromiumPath || !fs.existsSync(chromiumPath))('scroll selector parsing (real Chromium)', () => {
-  let browser: Browser;
-
-  beforeAll(async () => {
-    browser = await chromium.launch({ headless: true });
+function recordingTab() {
+  const calls: string[] = [];
+  const locator = (sel: string) => ({
+    scrollIntoViewIfNeeded: async () => { calls.push(`into-view ${sel}`); },
   });
+  const frame = {
+    evaluate: async () => { calls.push('page-bottom'); },
+    locator,
+  };
+  const session = {
+    getPage: () => frame,
+    getActiveFrameOrPage: () => frame,
+    getFrame: () => null,
+    resolveRef: async (sel: string) => ({ locator: locator(sel) }),
+  };
+  const bm = { resolveRef: (sel: string) => session.resolveRef(sel) };
+  return { calls, session: session as any, bm: bm as any };
+}
 
-  afterAll(async () => {
-    await browser?.close();
-  });
-
-  async function scroll(args: string[]): Promise<{ out: string; page: Page }> {
-    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-    await page.setContent('<div style="height:3000px"></div><p id="far">far</p><div style="height:3000px"></div>');
-    const session = new TabSession(page);
-    const bm = { resolveRef: (sel: string) => session.resolveRef(sel) } as any;
-    const out = await handleWriteCommand('scroll', args, session, bm);
-    return { out, page };
-  }
-
+describe('scroll selector parsing', () => {
   test.each([
-    [['#far'], 'Scrolled #far into view'],
-    [['#far', '--times', '3', '--wait', '1'], 'Scrolled 3 times (#far) with 1ms delay'],
-    [['--times', '2', '--wait', '1', '#far'], 'Scrolled 2 times (#far) with 1ms delay'],
-  ])('scroll %j targets the selector', async (args, expected) => {
-    const { out, page } = await scroll(args);
+    [['#far'], 'Scrolled #far into view', ['into-view #far']],
+    [['#far', '--times', '3', '--wait', '1'], 'Scrolled 3 times (#far) with 1ms delay', ['into-view #far', 'into-view #far', 'into-view #far']],
+    [['--times', '2', '--wait', '1', '#far'], 'Scrolled 2 times (#far) with 1ms delay', ['into-view #far', 'into-view #far']],
+    [[], 'Scrolled to bottom', ['page-bottom']],
+    [['--times', '2', '--wait', '1'], 'Scrolled 2 times with 1ms delay', ['page-bottom', 'page-bottom']],
+  ])('scroll %j', async (args, expected, calls) => {
+    const tab = recordingTab();
+    const out = await handleWriteCommand('scroll', [...args], tab.session, tab.bm);
     expect(out).toBe(expected);
-    // In view, not at the very bottom of the 6000px page.
-    const y = await page.evaluate(() => window.scrollY);
-    expect(y).toBeGreaterThan(1000);
-    expect(y).toBeLessThan(5000);
-    await page.close();
+    expect(tab.calls).toEqual(calls);
   });
 });
