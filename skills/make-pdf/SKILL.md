@@ -236,9 +236,10 @@ than it fires. `{page=landscape}` forces promotion; `{page=portrait}` vetoes it.
 
 Local images are inlined as data URIs and rasters wider than print resolution are downscaled.
 An image that is missing, not a regular file, or over 64MB degrades to a visible placeholder
-with a warning; one resolving outside the markdown's own directory is inlined but warned about,
-because an agent rendering untrusted markdown should not quietly embed a file from elsewhere on
-the machine into a shareable document.
+with a warning. A file resolving outside the markdown's own directory, or whose bytes are not a
+png, jpeg, gif, webp or svg image, is never read into the output: it becomes an "image blocked"
+placeholder, because an agent rendering untrusted markdown must not embed a file from elsewhere
+on the machine into a shareable document.
 
 ### Other formats — single-file HTML and Word
 
@@ -258,7 +259,7 @@ P='<PDF_BIN>'
 "$P" generate docs.md --strict
 ```
 
-Missing, unreadable, oversized, out-of-tree, and remote images become hard failures instead of
+Missing, unreadable, oversized, out-of-tree, non-image and remote images become hard failures instead of
 warnings, so a broken asset path fails the build rather than shipping a placeholder.
 
 ### Fast iteration via preview
