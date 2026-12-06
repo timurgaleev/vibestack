@@ -263,6 +263,7 @@ touches real state. Run one directly with `bash test/<name>`.
 | Suite | Covers |
 |-------|--------|
 | `test-hooks.sh` | The `/careful` and `/freeze` PreToolUse hooks — decision wire format, both fail-closed polarities, the escaped-quote extractor, boundary escapes, force-push tiers — plus the Copilot user hook file and the Claude SessionStart `compact` re-anchor envelope |
+| `test-careful-replay.sh` | Destructive commands from incident reports, each beside a harmless near-twin, replayed through the `/careful` hook against a clean, dirty or on-main tree with the expected allow, ask or deny |
 | `test-brand-audit.sh` | `vibe-brand-audit` — what it must reject, and equally what it must NOT fire on |
 | `test-render-skill.sh` | `vibe-render-skill`: include expansion, nested-include rejection, infra-error handling |
 | `test-install-integration.sh` | `./install` / `./uninstall` across targets: byte-identical renders, atomic swap, recovery, PTY-driven prompts (`PTY_TIMEOUT` raises the 60s default for slow machines) |
