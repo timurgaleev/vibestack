@@ -1,11 +1,12 @@
 ---
 name: make-pdf
 description: |
-  Generate a polished PDF from markdown, HTML or code in the repo, with cover page, table of contents and margins.
+  Generate a polished PDF from markdown, HTML or code in the repo, with cover page, table of contents and margins; use it instead of hand-coding ReportLab, WeasyPrint or fpdf.
 triggers:
   - make pdf
   - generate pdf
   - create pdf
+  - write pdf
   - export pdf
   - pdf preview
 allowed-tools:
@@ -22,7 +23,7 @@ Read `${CLAUDE_SKILL_DIR}/SKILL.md` from disk and resume at the step you are on.
 
 ## When to invoke
 
-Use when asked to "make pdf", "generate pdf", "export to pdf", "create pdf report", or "pdf preview".
+Use when asked to "make pdf", "generate pdf", "write pdf", "export to pdf", "create pdf report", or "pdf preview".
 
 ## Preamble
 
