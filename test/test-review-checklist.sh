@@ -495,6 +495,13 @@ gq -i 'cold consumer' "$OH" && ok "office-hours re-reads the doc as a cold consu
 awk '/^### Startup mode design doc template/{on=1} /^### Builder mode design doc template/{on=0} on' "$OH" | gq -F '## Kill or Success Line' \
   && ok "startup doc carries a kill or success line" || no "startup doc lacks a kill or success line"
 
+echo "CEO mode recommendation"
+PC="$SRC/skills/plan-ceo-review/SKILL.md"
+section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'nearest other mode would not' \
+  && ok "the mode recommendation names what the nearest mode would skip" || no "the mode recommendation may rest on the plan's category"
+section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'never a count or category alone' \
+  && ok "a count or category alone is not a reason" || no "a count or category alone still passes as the reason"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
