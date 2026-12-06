@@ -540,21 +540,30 @@ scripts they call. Each finding cites `file:line` and the check ID:
 
 There is no billing CSV and no saved snapshot here, so CI-00 and the CSV half of
 CI-01 are `unverified`: say so, never estimate them. A PR-triggered workflow with
-no `concurrency:` block whose `cancel-in-progress` is true for pull requests is a
-CI-06 finding even when no run history is available.
+no `concurrency:` block, or one whose `cancel-in-progress` is not true for pull
+requests, is a CI-06 finding even when no run history is available.
 
 **Run history (one pass).** When `gh auth status` succeeds, read the last week of
 runs once and use only this output for CI-02, the runtime half of CI-06 and CI-07:
 
 ```bash
+_R="${TMPDIR:-/tmp}/vibe-health-ci-runs.json"
 gh run list --limit 200 --json databaseId,workflowName,event,headBranch,status,conclusion,createdAt,updatedAt \
-  > "${TMPDIR:-/tmp}/vibe-health-ci-runs.json" 2>&1 \
-  && echo "RUNS: $(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "${TMPDIR:-/tmp}/vibe-health-ci-runs.json")" \
-  || echo "RUNS: unavailable ($(head -1 "${TMPDIR:-/tmp}/vibe-health-ci-runs.json"))"
+  > "$_R" 2> "$_R.err" \
+  && python3 -I -c 'import json, sys, datetime as dt
+runs = json.load(open(sys.argv[1]))
+cut = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
+week = [r for r in runs if dt.datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00")) >= cut]
+json.dump(week, open(sys.argv[1] + ".week", "w"))
+print(f"RUNS: {len(week)} in the last 7 days ({len(runs)} listed), in {sys.argv[1]}.week")' "$_R" \
+  || echo "RUNS: unavailable ($(head -1 "$_R.err" 2>/dev/null))"
 ```
 
-`RUNS: 200` means the list was capped: say the window is partial. `RUNS:
-unavailable` makes the runtime checks `unverified`, never clean.
+Use only the `.week` file. When all 200 listed runs fall inside the week, the list
+was capped: say the window is partial. `RUNS: unavailable` makes the runtime checks
+`unverified`, never clean. These are run-level times: queue time is included and
+parallel jobs and attempts are not separated, so label the CI-07 percentage
+`estimated_wall_clock`, never runner-minutes.
 
 **Self-hosted runners.** A `runs-on` label that is not a GitHub-hosted image
 (`self-hosted`, an ARC scale set on EKS, a CodeBuild-hosted runner
