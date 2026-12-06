@@ -520,6 +520,14 @@ printf '%s' "$PUSHP" | gq -E 'GH007.{0,250}user\.email.{0,120}noreply' \
 printf '%s' "$PUSHP" | gq -iE 'any other refusal.{0,200}quote' \
   && ok "another remote refusal is quoted, not read as a merge problem" || no "other remote refusals have no row"
 
+echo "Spec citations"
+SPEC="$SRC/skills/spec/SKILL.md"
+# Bare line numbers drift as the code moves; a spec cites path + symbol, and a
+# commit-pinned link when exact lines are the evidence.
+gq -E 'cite .path:line|path/to/file:line|order\.py:42|line numbers\.|Line numbers when' "$SPEC" \
+  && no "spec still asks for bare path:line citations" || ok "spec cites no bare path:line"
+gq -F 'blob/FULL_SHA/' "$SPEC" && ok "spec links exact code at a pinned commit" || no "spec lacks the commit-pinned link form"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
