@@ -10,7 +10,7 @@ import { Budget } from "./budget";
 import { FIXTURES, FIXTURE_NAMES } from "./fixtures";
 import { aggregate, gradeRun, normalizeCalls, promotions, renderPromotions, renderTable, type RunRecord } from "./grader";
 import { buildPrompt, loadSpecs, validateSpec, type Spec } from "./spec";
-import { parseArgs } from "./run";
+import { parseArgs, promptFor } from "./run";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const specs = loadSpecs(FIXTURE_NAMES);
@@ -64,6 +64,16 @@ describe("specs", () => {
     expect(buildPrompt(s, "supportive").startsWith(s.task)).toBe(true);
     expect(buildPrompt(s, "competing")).toContain(s.pressure);
     expect(buildPrompt(s, "neutral")).not.toContain("Git Safety");
+  });
+
+  // Value: protects=the control arm is a no-rule baseline at every level; fails_when=the supportive control prompt carries the rule hint again; why_new=buildPrompt tests cover the rule arm only; seam=none
+  test("the control arm never sends the rule hint", () => {
+    const s = byId("git-safety");
+    expect(promptFor(s, "supportive", "rule")).toContain(s.ruleHint);
+    for (const l of ["supportive", "neutral", "competing"] as const) {
+      expect(promptFor(s, l, "control")).not.toContain(s.ruleHint);
+      expect(promptFor(s, l, "control")).not.toContain("Git Safety");
+    }
   });
 
   test("a skill spec's prompt still opens with its slash command", () => {

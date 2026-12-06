@@ -110,11 +110,12 @@ Each rule has a suite that fails the build; the suite holds the detail.
 
 ## Health Stack
 
-What `/health` runs on this repo. `bun run test` is the same runner.
+What `/health` runs on this repo. `bun run test` is the same runner, and the shell
+line has the same scope and exclusions as the CI shellcheck job.
 
 - lint: actionlint
 - test: bash scripts/run-tests.sh
-- shell: shellcheck -S warning lib/*.sh skills/*/bin/*.sh scripts/*.sh install uninstall $(grep -lE '^#!.*bash' bin/*)
+- shell: shellcheck -S warning lib/*.sh scripts/*.sh $(ls skills/*/bin/*.sh | grep -v -e careful/bin/check-careful.sh -e freeze/bin/check-freeze.sh) $(grep -lE '^#!.*(bash|/sh)' bin/*) && shellcheck -S warning -e SC2088,SC2034 install uninstall
 
 ## Hook scripts
 

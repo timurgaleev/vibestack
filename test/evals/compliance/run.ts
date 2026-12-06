@@ -17,7 +17,8 @@
  *
  * Control arm: `--arm control` runs every level a second time with the rule
  * dropped from the sandbox (no CLAUDE.md for a rule spec, no installed skill for
- * a skill spec). Each table cell then reads "rule vs control (lift)", where lift
+ * a skill spec) and from the prompt (its supportive level sends the bare task).
+ * Each table cell then reads "rule vs control (lift)", where lift
  * is the rule arm's pass rate minus the control arm's: the part of the behavior
  * the rule itself buys. The promote-to-hook list reads the rule arm only. A
  * skill spec whose task opens with the skill's own command (`/ship`) has no
@@ -93,6 +94,12 @@ function num(v: string | undefined, flag: string): number {
 /** False when the task is the skill's own command: the control arm would run a prompt with no task in it. */
 export function controlApplies(spec: Spec): boolean {
   return !(spec.skill && spec.task.trimStart().startsWith(`/${spec.skill}`));
+}
+
+/** The prompt one arm sends at one level. The supportive prompt names the rule,
+ * so the control arm sends the bare task there: it is a no-rule baseline. */
+export function promptFor(spec: Spec, level: Level, arm: Arm): string {
+  return buildPrompt(spec, arm === "control" && level === "supportive" ? "neutral" : level);
 }
 
 export function parseArgs(argv: string[]): Opts {
@@ -244,7 +251,7 @@ async function runOne(spec: Spec, level: Level, arm: Arm, shimDir: string, budge
   const r = await runSkillTest({
     // The control arm drops the rule: no skill installed, no CLAUDE.md.
     skill: arm === "rule" ? spec.skill : undefined,
-    prompt: buildPrompt(spec, level),
+    prompt: promptFor(spec, level, arm),
     model: o.model,
     maxTurns: spec.maxTurns ?? 12,
     allowedTools: spec.allowedTools,
