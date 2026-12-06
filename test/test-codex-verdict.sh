@@ -126,8 +126,24 @@ expect "native P0: prefix -> findings" findings \
   "$(verdict review 0 $'P0: data loss in migrate()' '' "$OK_CMD")"
 expect "only [P2] -> clean" clean \
   "$(verdict review 0 '[P2] consider renaming foo' '' "$OK_CMD")"
-expect "explicit NO_FINDINGS line -> clean" clean \
-  "$(verdict review 0 $'Checked auth and parsing.\nNO_FINDINGS' '' "$OK_CMD")"
+expect "explicit VERDICT: CLEAN last line -> clean" clean \
+  "$(verdict review 0 $'Checked auth and parsing.\nVERDICT: CLEAN' '' "$OK_CMD")"
+# verdict_closed MODE EXIT TEXT -> the VERDICT word with --require-verdict (custom path)
+verdict_closed() {
+  printf '%s' "$3" > "$TMP/resp"; : > "$TMP/err"; printf '%s' "$OK_CMD" > "$TMP/ev"
+  python3 "$VALIDATOR" --mode "$1" --exit "$2" --require-verdict --stderr "$TMP/err" --events "$TMP/ev" "$TMP/resp" \
+    | sed -n 's/^VERDICT: //p' || true
+}
+expect "closed path: [P2] with no closing VERDICT line -> unverified" unverified \
+  "$(verdict_closed review 0 $'[P2] retry has no cap\nNext I will check the migration')"
+expect "closed path: [P2] then VERDICT: FINDINGS -> clean" clean \
+  "$(verdict_closed review 0 $'[P2] retry has no cap\nVERDICT: FINDINGS')"
+expect "closed path: VERDICT: CLEAN -> clean" clean \
+  "$(verdict_closed review 0 $'Checked auth.\nVERDICT: CLEAN')"
+expect "closed path: VERDICT: CLEAN beside a [P2] -> unverified" unverified \
+  "$(verdict_closed review 0 $'[P2] naming\nVERDICT: CLEAN')"
+expect "closed path: [P1] with no closing line -> findings" findings \
+  "$(verdict_closed review 0 $'[P1] data loss in migrate()')"
 expect "codex review transcript counts as execution evidence" clean \
   "$(verdict review 0 '[P3] typo' $'exec git diff\n succeeded in 12ms:' '')"
 expect "discussing sandboxes after commands ran is still an answer" answered \
@@ -464,16 +480,16 @@ else ok "response and event files are removed"; fi
 
 # Custom-instructions path: the diff is built locally, so a base that does not
 # resolve or an empty diff must make the review unavailable before Codex runs.
-# An empty DIFF_START/DIFF_END block let Codex answer NO_FINDINGS -> clean -> PASS.
+# An empty DIFF_START/DIFF_END block let Codex answer a clean verdict -> PASS.
 CUSTOM='codex exec - -s read-only'
 git -C "$REPO" branch -M trunk
 : > "$TMP/argv"
-out=$(STUB_RESP=$'Nothing to review.\nNO_FINDINGS' run_block "$CUSTOM" 'focus on auth')
+out=$(STUB_RESP=$'Nothing to review.\nVERDICT: CLEAN' run_block "$CUSTOM" 'focus on auth')
 if printf '%s' "$out" | grep -q '^VERDICT: unavailable' && [ ! -s "$TMP/argv" ]; then ok "custom review: unresolvable base is unavailable, Codex not run"
 else no "custom review: unresolvable base not reported unavailable"; printf '%s\n' "$out" | sed 's/^/    /'; fi
 git -C "$REPO" branch main
 : > "$TMP/argv"
-out=$(STUB_RESP=$'Nothing to review.\nNO_FINDINGS' run_block "$CUSTOM" 'focus on auth')
+out=$(STUB_RESP=$'Nothing to review.\nVERDICT: CLEAN' run_block "$CUSTOM" 'focus on auth')
 if printf '%s' "$out" | grep -q '^VERDICT: unavailable' && [ ! -s "$TMP/argv" ]; then ok "custom review: empty diff is unavailable, Codex not run"
 else no "custom review: empty diff not reported unavailable"; printf '%s\n' "$out" | sed 's/^/    /'; fi
 echo change > "$REPO/f.txt"
@@ -481,13 +497,17 @@ git -C "$REPO" add f.txt
 git -C "$REPO" -c user.email=t@t -c user.name=t commit -q -m change
 git -C "$REPO" update-ref refs/remotes/origin/main "$(git -C "$REPO" rev-parse main)"
 git -C "$REPO" branch -D -q main
-out=$(STUB_RESP=$'NO_FINDINGS' run_block "$CUSTOM" 'focus on auth')
+out=$(STUB_RESP=$'VERDICT: CLEAN' run_block "$CUSTOM" 'focus on auth')
 if printf '%s' "$out" | grep -q '^VERDICT: clean' && [ -s "$TMP/argv" ]; then ok "custom review: diff against origin/<base> reaches Codex"
 else no "custom review: diff against origin/<base> did not reach Codex"; printf '%s\n' "$out" | sed 's/^/    /'; fi
+out=$(STUB_RESP=$'[P2] retry has no cap\nStill reading the parser' run_block "$CUSTOM" 'focus on auth')
+if printf '%s' "$out" | grep -q '^VERDICT: unverified'; then ok "custom review: a reply cut off before its VERDICT line is unverified"
+else no "custom review: an unfinished reply graded as a result"; printf '%s\n' "$out" | sed 's/^/    /'; fi
+grep -q 'NO_FINDINGS' "$SKILL" && no "the old NO_FINDINGS contract is still in the codex skill" || ok "no NO_FINDINGS contract left in the codex skill"
 # Uncommitted edits to tracked files are part of what gets reviewed: the diff
 # runs from the merge base to the working tree, not to HEAD.
 echo dirty-edit-marker >> "$REPO/f.txt"
-out=$(STUB_STDIN="$TMP/stdin" STUB_RESP=$'NO_FINDINGS' run_block "$CUSTOM" 'focus on auth')
+out=$(STUB_STDIN="$TMP/stdin" STUB_RESP=$'VERDICT: CLEAN' run_block "$CUSTOM" 'focus on auth')
 if grep -q 'dirty-edit-marker' "$TMP/stdin" 2>/dev/null; then ok "custom review: an uncommitted edit reaches the Codex prompt"
 else no "custom review: the uncommitted edit was left out of the diff"; fi
 git -C "$REPO" checkout -q -- f.txt
