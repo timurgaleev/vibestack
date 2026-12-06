@@ -150,9 +150,10 @@ describe("sanitizeUntrustedHtml — offline (allowNetwork false)", () => {
     expect(out.html).not.toContain("evil.test");
   });
 
-  test("render() checks attributes an entity-decoded quote would add", () => {
+  test("a quote entity inside an attribute never opens a second attribute", () => {
     const out = render({ markdown: `<div><video title="a&quot; poster=&quot;https://evil.test/q.png"></video></div>` });
-    expect(out.html).not.toContain("evil.test");
+    // The entities stay encoded, so the browser reads one title value and no poster.
+    expect(out.html).toContain(`<video title="a&quot; poster=&quot;https://evil.test/q.png">`);
   });
 
   test("render() strips a tag the stripper itself reassembles", () => {

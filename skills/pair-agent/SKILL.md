@@ -336,7 +336,7 @@ side panel if you have vibestack Browser open."
 ## What the remote agent can do
 
 With default access (read + write + admin + meta):
-- Navigate to URLs, click elements, fill forms, take screenshots
+- Navigate to http(s) URLs, click elements, fill forms, take screenshots
 - Read page content (text, HTML, snapshot)
 - Create new tabs (each agent gets its own)
 
@@ -345,12 +345,15 @@ commands: stop, restart, disconnect. `--restrict` is what narrows access.
 
 **Scope is not the only gate.** A remote agent reaches the daemon through the
 tunnel surface, which serves a fixed command allowlist on top of whatever the
-token grants. `eval` is on it; `js`, `cookies` and `storage` are not, and no
-scope makes them dispatchable remotely. `eval --out` is also refused there —
-`--out` is a disk write, and the tunnel surface never grants disk-write
-capability. An agent paired with `--local` talks to the daemon directly and gets
-all four. Explain the asymmetry when a remote agent reports a command "missing":
-it is a boundary, not a bug.
+token grants, so a remote agent can't read local files, can't choose a path on
+this machine's disk, and can't make the daemon save screenshot or snapshot
+images: `goto`/`newtab` take http(s) URLs only, `screenshot` needs `--base64`
+and cannot name an output path, `snapshot` refuses `-a`, `-H` and `-o`, and
+`--out` is never allowed. `eval`, `js`, `cookies`, and `storage` are not
+dispatchable over the tunnel even with admin scope. An agent paired with
+`--local` talks to the daemon directly and gets all of them. Explain the
+asymmetry when a remote agent reports a command "missing": it is a boundary,
+not a bug.
 
 **Never pass `root` as a client name.** `root` is the daemon's own identity, and
 the scope, domain and rate-limit checks all short-circuit for it — an agent
@@ -459,4 +462,6 @@ just sharing the browser), it can inject a ready-made discipline prompt from
 - `plan.md` — `/office-hours` → `/autoplan`, save the reviewed plan, don't build
 
 These are plain prompts (nothing installs them); the orchestrator reads the file
-and appends its body. See `lib/orchestrator/README.md`.
+and appends its body. They live in the vibestack repo checkout, not in the
+installed skill: `lib/orchestrator/` next to `install` (the `vibe-*` links in
+`~/.vibestack/bin` point into that checkout).

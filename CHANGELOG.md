@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.58.3 — 2026-12-06
+
+### Fixed
+
+- An agent paired over a `/pair-agent` tunnel can no longer run `eval`, open
+  non-web URLs, or write screenshots and snapshots to the daemon's disk:
+  `goto`/`newtab` take http(s) only, `screenshot` needs `--base64`, and
+  `snapshot -a/-H/-o` is refused. The pairing instructions match the gate.
+- Browse logs no longer keep secrets. Typed and filled values, `js`
+  expressions, cookie, header, storage and skill-argument values are redacted
+  in the audit log, query values, userinfo and fragments are dropped from
+  every URL the audit and network logs record (including `goto` and `newtab`
+  targets), dialog prompt answers are not written, and the three log files
+  are owner-only.
+- `tabs`, `network`, `cookies`, `storage` and `inspect` output now arrives
+  wrapped as untrusted page content and passes the content filters, like
+  other page reads. Their mutating forms (`network --clear`, `storage set`)
+  still return a plain acknowledgment.
+- Snapshot elements whose names contain `: `, `#`, braces, backticks or an
+  apostrophe no longer vanish from `snapshot` output, and page text can no
+  longer forge an `@ref` line or close the untrusted envelope.
+- `scroll @e5` scrolls that element again instead of the whole page.
+- Domain skills are stored per project again: the browse daemon resolves the
+  project slug through `vibe-slug` instead of one shared "unknown" bucket.
+- Google keys and OAuth tokens starting with `AQ.` are redacted in `cookies`
+  and `storage` output.
+- Two overlapping tunnel starts share one ngrok session instead of leaking
+  the first, and a failed start no longer keeps the daemon alive forever.
+- The browse daemon never picks port 10080, which Chromium refuses to load.
+- `/make-pdf` closes HTML sanitizer bypasses through NUL bytes, entity- or
+  whitespace-spelled `javascript:` links, handlers after a slash or a quote,
+  and encoded quotes inside attributes.
+- `/make-pdf` reads local images only from the document's directory and only
+  when the bytes are a real png, jpeg, gif, webp or svg. Anything else
+  renders as an "image blocked" placeholder (fatal under `--strict`), so a
+  markdown file can no longer pull other files from disk into the PDF.
+- Long tables in `/make-pdf` output break between rows and repeat their
+  header row instead of leaving the first page nearly blank, and a tall image
+  stays on one page (`data-vibestack-tall` lifts the cap for long
+  screenshots).
+
+### Changed
+
+- Asking to "write a pdf", or reaching for a hand-coded PDF library, now
+  routes to `/make-pdf`.
+
 ## 1.58.2 — 2026-11-10
 
 ### Changed

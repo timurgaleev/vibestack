@@ -78,19 +78,13 @@ export function render(opts: RenderOptions): RenderResult {
   // text never reaches smartypants or the final page.
   const directedHtml = applyImageDirectives(rawHtml);
 
-  // 2. Decode common entities so smartypants can match raw " and '.
-  //    marked HTML-encodes quotes in text ("hello" → &quot;hello&quot;);
-  //    without decoding, smartypants' regex never fires. These get re-encoded
-  //    implicitly by the browser's HTML parser downstream, and for the ones
-  //    that should stay as curly-quote Unicode, that IS the final form.
-  //    Decoding runs before the sanitizer: a &quot; inside an attribute value
-  //    becomes a real quote here, and the attributes it opens must be checked.
-  const decoded = decodeTypographicEntities(directedHtml);
+  // 2. Sanitize
+  const cleanHtml = sanitizeUntrustedHtml(directedHtml, { allowNetwork: opts.allowNetwork });
 
-  // 3. Sanitize
-  const cleanHtml = sanitizeUntrustedHtml(decoded, { allowNetwork: opts.allowNetwork });
-
-  // 4. Smartypants (code-safe)
+  // 3. Smartypants (code-safe). It reads marked's quote entities
+  //    (&quot;, &#39;) in text as quotes and curls them; tags, code and URLs
+  //    keep theirs, so a decoded quote can never end an attribute value that
+  //    the sanitizer above has already checked.
   const typographicHtml = smartypants(cleanHtml);
 
   // 4. Derive metadata (title from first H1 if not provided)
@@ -178,19 +172,6 @@ export function render(opts: RenderOptions): RenderResult {
   };
 }
 
-/**
- * Decode the HTML entities that marked emits for text-node quotes/apostrophes.
- * Only the four that matter for smartypants — leaves &amp; alone because it
- * can be legitimately doubled (&amp;amp;) and we don't want to double-decode.
- */
-function decodeTypographicEntities(html: string): string {
-  return html
-    .replace(/&quot;/g, "\"")
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&#x27;/g, "'");
-}
-
 // ─── Sanitizer ────────────────────────────────────────────────────────
 
 /**
@@ -215,6 +196,60 @@ export function sanitizeUntrustedHtml(
   html: string,
   opts: { allowNetwork?: boolean } = {},
 ): string {
+  // smartypants drops U+0000 after this runs, which would join on\u0000error
+  // or java\u0000script: back together, so check the string without it.
+  // A removal can also join what was around it (<scr onx="a"ipt> becomes
+  // <script>), so repeat the pass until nothing changes, and print the page
+  // as text if it never settles.
+  let s = html.replace(/\u0000/g, "");
+  for (let i = 0; i < 8; i++) {
+    const next = sanitizePass(s, opts);
+    if (next === s) return s;
+    s = next;
+  }
+  return escapeHtml(s);
+}
+
+/**
+ * Whether the text at offset starts an attribute of the tag that contains it,
+ * read the way the browser's tokenizer reads that tag from its "<": not
+ * inside a name or a value, and the tag not yet closed.
+ */
+function startsAttribute(str: string, offset: number): boolean {
+  const tagStart = str.lastIndexOf("<", offset);
+  if (tagStart === -1 || !/[a-zA-Z]/.test(str[tagStart + 1] ?? "")) return false;
+  const endsAtSpace = /\s/.test(str[offset] ?? "");
+  let i = tagStart + 1;
+  while (i < offset && !/[\s/>]/.test(str[i]!)) i++;
+  while (i < offset) {
+    if (/[\s/]/.test(str[i]!)) { i++; continue; }
+    if (str[i] === ">") return false;
+    while (i < offset && !/[\s/>=]/.test(str[i]!)) i++;
+    if (i === offset) return endsAtSpace;
+    let j = i;
+    while (j < offset && /\s/.test(str[j]!)) j++;
+    if (str[j] !== "=") continue;
+    j++;
+    while (j < offset && /\s/.test(str[j]!)) j++;
+    if (j >= offset) return false;
+    const q = str[j];
+    if (q === '"' || q === "'") {
+      const close = str.indexOf(q, j + 1);
+      if (close === -1 || close >= offset) return false;
+      i = close + 1;
+      continue;
+    }
+    while (j < offset && !/[\s>]/.test(str[j]!)) j++;
+    if (j === offset) return endsAtSpace;
+    i = j;
+  }
+  return true;
+}
+
+function sanitizePass(
+  html: string,
+  opts: { allowNetwork?: boolean },
+): string {
   let s = html;
 
   // Elements to remove entirely (including content).
@@ -238,16 +273,38 @@ export function sanitizeUntrustedHtml(
     return `<svg${attrs}>${body.replace(/<script\b[\s\S]*?<\/script>/gi, " ")}</svg>`;
   });
 
-  // Event handler attributes (on* in any case).
-  s = s.replace(/\s+on[a-zA-Z]+\s*=\s*"[^"]*"/gi, " ");
-  s = s.replace(/\s+on[a-zA-Z]+\s*=\s*'[^']*'/gi, " ");
-  s = s.replace(/\s+on[a-zA-Z]+\s*=\s*[^\s>]+/gi, " ");
+  // Event handler attributes (on* in any case). The browser starts an
+  // attribute name after whitespace, a "/" or a closing quote
+  // (<img src="x"/onerror=…>, <img src="x"onerror=…>), so all four count.
+  // An unquoted value stops at a quote or "<": marked writes a quote inside
+  // an attribute as &quot;, so the next straight quote closes the attribute
+  // this handler text sits in, and the next "<" starts a tag (text such as
+  // `a/onset=2` in a code span sits right before </code>). Eating either
+  // would leave an attribute or element open. The value may be empty, so the
+  // handler's name is always removed, even before a value that starts with
+  // "<" (onerror=<!--&#10;… runs its second line). Matching runs over the
+  // whole page, text included, so "/on…=" inside a URL or code goes too.
+  // A quoted value goes with its name only when it holds no "<" or ">":
+  // otherwise the quote may belong to a later element, so the last rule
+  // removes just the name and the rest stays where it was. A value holding
+  // ">" but no "<" also goes when the handler starts an attribute of the tag
+  // it sits in (<div onclick="a > b" class="x">); inside another attribute's
+  // value (title="docs/onload='x">…') the quote may be text, so it stays.
+  s = s.replace(/(?:\s+|(?<=[/"']))on[a-zA-Z]+\s*=\s*"[^"<>]*"/gi, "");
+  s = s.replace(/(?:\s+|(?<=[/"']))on[a-zA-Z]+\s*=\s*'[^'<>]*'/gi, "");
+  s = s.replace(/(?:\s+|(?<=[/"']))on[a-zA-Z]+\s*=\s*(?:"[^"<]*"|'[^'<]*')/gi, (m, offset: number, str: string) =>
+    startsAttribute(str, offset) ? "" : m);
+  s = s.replace(/(?:\s+|(?<=[/"']))on[a-zA-Z]+\s*=\s*[^\s>"'`<]*/gi, "");
 
-  // javascript: URLs in href/src/action/formaction
+  // javascript: URLs in href/src/action/formaction (same attribute starts).
   s = s.replace(
-    /(\s(?:href|src|action|formaction|xlink:href)\s*=\s*)(?:"javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi,
+    /([\s/"']\s*(?:href|src|action|formaction|xlink:href)\s*=\s*)(?:"javascript:[^"<>]*"|'javascript:[^'<>]*')/gi,
     '$1"#"',
   );
+  // Any other javascript: value (unquoted, or quoted around "<" or ">") loses
+  // only its scheme, so no quote is added or removed. A numeric reference
+  // with more digits after 58 or 3a is another character, not a colon.
+  s = s.replace(/([\s/"']\s*(?:href|src|action|formaction|xlink:href)\s*=\s*["']?[\s\x01-\x20]*)javascript(?::|&colon;|&#0*58(?![0-9]);?|&#x0*3a(?![0-9a-f]);?)/gi, "$1#");
 
   // srcdoc attribute (iframe escape hatch — already stripped via iframe above,
   // but defense-in-depth).
@@ -256,6 +313,46 @@ export function sanitizeUntrustedHtml(
 
   // style="url(javascript:..)" — strip javascript: inside style attrs.
   s = s.replace(/url\(\s*javascript:[^)]*\)/gi, "url(#)");
+
+  const NAMED_REFS: Record<string, string> = {
+    amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
+    sol: "/", bsol: "\\", colon: ":", semi: ";", num: "#",
+    lpar: "(", rpar: ")", commat: "@", grave: "`",
+    Tab: "\t", NewLine: "\n",
+  };
+  const refCodePoint = (n: number): string =>
+    (!Number.isFinite(n) || n <= 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff))
+      ? "�" : String.fromCodePoint(n);
+  const decodeStyleAttrEntities = (v: string): string => v.replace(
+    /&(?:#[xX]([0-9a-fA-F]+);?|#(\d+);?|([a-zA-Z]+);|(amp|lt|gt|quot)(?![a-zA-Z0-9=;]))/g,
+    (m, hex, dec, named, legacy) => {
+      if (hex !== undefined) return refCodePoint(parseInt(hex, 16));
+      if (dec !== undefined) return refCodePoint(parseInt(dec, 10));
+      if (named !== undefined) return NAMED_REFS[named] ?? m;
+      return NAMED_REFS[legacy];
+    });
+
+  // javascript: spelled the way only the browser reads it: entity letters
+  // (&#106;avascript:), or a tab or line break anywhere in the scheme, which
+  // URL parsing drops (java&Tab;script:). Decode the start of each URL
+  // attribute value as the parser will, drop tabs and line breaks, and when
+  // it is still javascript: put "#" in front, which makes the whole value a
+  // fragment. Only the name and the opening quote are matched, so a quote
+  // that really closes an earlier attribute can't hide a later value, and no
+  // quote is added or removed. A value longer than the window that is still
+  // nothing but padding and the start of "javascript:" counts as one.
+  s = s.replace(/(?<=[\s/"'])(\s*(?:href|src|action|formaction|xlink:href)\s*=\s*)(["']?)/gi,
+    (m, pre, q, offset: number, str: string) => {
+      const start = offset + m.length;
+      let end = q ? str.indexOf(q, start) : str.slice(start, start + 2048).search(/[\s>]/);
+      end = end === -1 ? str.length : q ? end : start + end;
+      const truncated = end - start > 2048;
+      let value = str.slice(start, Math.min(end, start + 2048));
+      if (truncated) value = value.replace(/&[#\w]*$/, "");
+      const url = decodeStyleAttrEntities(value).replace(/[\t\n\r]/g, "").replace(/^[\x00-\x20]+/, "").toLowerCase();
+      const live = url.startsWith("javascript:") || (truncated && "javascript:".startsWith(url));
+      return live ? `${pre}${q}#` : m;
+    });
 
   if (opts.allowNetwork !== true) s = neutralizeRemoteRefs(s);
 
@@ -439,8 +536,8 @@ function extractFirstHeading(html: string): string | null {
 
 /**
  * Decode HTML entities in plain text extracted from rendered HTML. Distinct
- * from decodeTypographicEntities (which runs on in-pipeline HTML and preserves
- * &amp; because &amp;amp; can be legitimate there). This runs on text destined
+ * from smartypants, which reads only quote entities, only in text, and leaves
+ * &amp; alone because &amp;amp; can be legitimate there. This runs on text destined
  * for <title>, cover, and TOC entries where &amp; MUST become & or escapeHtml
  * produces &amp;amp;.
  *

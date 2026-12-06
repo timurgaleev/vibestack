@@ -1,11 +1,12 @@
 ---
 name: make-pdf
 description: |
-  Generate a polished PDF from markdown, HTML or code in the repo, with cover page, table of contents and margins.
+  Generate a polished PDF from markdown, HTML or code in the repo, with cover page, table of contents and margins; use it instead of hand-coding ReportLab, WeasyPrint or fpdf.
 triggers:
   - make pdf
   - generate pdf
   - create pdf
+  - write pdf
   - export pdf
   - pdf preview
 allowed-tools:
@@ -22,7 +23,7 @@ Read `${CLAUDE_SKILL_DIR}/SKILL.md` from disk and resume at the step you are on.
 
 ## When to invoke
 
-Use when asked to "make pdf", "generate pdf", "export to pdf", "create pdf report", or "pdf preview".
+Use when asked to "make pdf", "generate pdf", "write pdf", "export to pdf", "create pdf report", or "pdf preview".
 
 ## Preamble
 
@@ -227,7 +228,11 @@ A directive suffix on a markdown image tunes its placement:
 
 `width` takes `full`, a percentage, or an absolute dimension (`in`, `cm`, `mm`, `pt`, `px`).
 By default an image renders at its intrinsic size, capped at the content box and never
-upscaled.
+upscaled. In print it is also capped at 6.5in tall, so it stays on one page with room for a
+title. For a long screenshot that would shrink past reading size, use an HTML image with the
+opt-out attribute: `<img data-vibestack-tall src="shot.png" alt="...">`.
+
+A table taller than the space left breaks between rows and repeats its header row on each page.
 
 Wide, small-text images auto-promote to their own landscape page. The heuristic is deliberately
 conservative — aspect ratio at least 1.8, intrinsic width over roughly 2.5x the content box,
@@ -236,9 +241,10 @@ than it fires. `{page=landscape}` forces promotion; `{page=portrait}` vetoes it.
 
 Local images are inlined as data URIs and rasters wider than print resolution are downscaled.
 An image that is missing, not a regular file, or over 64MB degrades to a visible placeholder
-with a warning; one resolving outside the markdown's own directory is inlined but warned about,
-because an agent rendering untrusted markdown should not quietly embed a file from elsewhere on
-the machine into a shareable document.
+with a warning. A file resolving outside the markdown's own directory, or whose bytes are not a
+png, jpeg, gif, webp or svg image, is never read into the output: it becomes an "image blocked"
+placeholder, because an agent rendering untrusted markdown must not embed a file from elsewhere
+on the machine into a shareable document.
 
 ### Other formats — single-file HTML and Word
 
@@ -258,7 +264,7 @@ P='<PDF_BIN>'
 "$P" generate docs.md --strict
 ```
 
-Missing, unreadable, oversized, out-of-tree, and remote images become hard failures instead of
+Missing, unreadable, oversized, out-of-tree, non-image and remote images become hard failures instead of
 warnings, so a broken asset path fails the build rather than shipping a placeholder.
 
 ### Fast iteration via preview

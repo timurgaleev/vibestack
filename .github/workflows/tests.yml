@@ -201,8 +201,21 @@ jobs:
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
 
+      # One bun process per file: several files spawn daemons and Chromium,
+      # and sharing one process lets one file's children starve another's
+      # (EBADF on proc.exited, stability timeouts) on the Linux runner.
       - name: Run browse/test/*.test.ts
-        run: bun test browse/test/
+        run: |
+          failed=()
+          for f in browse/test/*.test.ts; do
+            echo "::group::$f"
+            bun test "$f" || failed+=("$f")
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf 'FAILED: %s\n' "${failed[@]}"
+            exit 1
+          fi
 
   brand:
     name: nothing names another project

@@ -45,7 +45,9 @@ describe("DOCX export with an ICNS image", () => {
     expect(r.signal).toBeNull();
     expect(r.status).toBe(0);
     expect(fs.existsSync(out)).toBe(true);
-    expect(r.stderr).toContain("ICNS");
+    // The bytes carry no image signature, so the inliner refuses the file
+    // before the DOCX writer could see it.
+    expect(r.stderr).toContain("not a recognized image (png, jpeg, gif, webp, svg): icon.png");
   });
 });
 

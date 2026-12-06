@@ -282,8 +282,8 @@ string written literally instead. `eval <file>` takes the same two flags for
 scripts too long to pass as an expression.
 
 `--out` is a WRITE, not a read: it needs the `write` scope, and it is never
-dispatchable over the tunnel surface — a paired remote agent can run `eval` but
-can never use it to put a file on your disk.
+dispatchable over the tunnel surface. A paired remote agent cannot run `js` or
+`eval` at all, so neither can put a file on your disk.
 
 ## Report
 
