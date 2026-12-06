@@ -1,0 +1,121 @@
+# osv-scanner configuration for bun.lock and lib/diagram-render/bun.lock.
+#
+# Transitive versions with an in-range fix are pinned through the `overrides`
+# block in package.json. This file records only advisories whose fix is out of
+# range or needs the committed lib/diagram-render/dist rebuilt.
+#
+# osv-scanner applies a dot-named config only when passed explicitly, so CI runs
+#   osv-scanner scan --config .osv-scanner.toml -L bun.lock -L lib/diagram-render/bun.lock
+#
+# Every entry expires (`ignoreUntil`). On expiry the scan fails again and the
+# entry is either dropped (a fix landed) or re-justified with a new date.
+
+[[IgnoredVulns]]
+id = "GHSA-7q85-xj36-vmfc"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-8238-w5pm-2374"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-c6fg-446q-cg94"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-j5f4-cc29-5x44"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-p634-w6r4-rjp2"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-rcw4-f5rp-g42v"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-vwc7-r8mq-g2x9"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-xcpc-8h2w-3j85"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "adm-zip 0.5.18 via onnxruntime-node, pulled by the optional @huggingface/transformers (browse security classifier). onnxruntime-node pins ^0.5.16, so the 0.6 fix is outside its range; it only unpacks the model archive it downloads itself."
+
+[[IgnoredVulns]]
+id = "GHSA-73rr-hh4g-fpgx"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "diff 7.0.0, direct dependency of the browse snapshot diff. The fix is the 8.x major (API change); low severity (2.7) and the inputs are page snapshots the daemon produced."
+
+[[IgnoredVulns]]
+id = "GHSA-5p2g-fcmc-qvqq"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "image-size 1.2.1 via html-to-docx 1.8.0 (make-pdf docx export), which pins ^1.0.0; the 2.x fix is a major outside that range."
+
+[[IgnoredVulns]]
+id = "GHSA-w3rx-r6r6-pgpr"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "image-size 1.2.1 via html-to-docx 1.8.0 (make-pdf docx export), which pins ^1.0.0; the 2.x fix is a major outside that range."
+
+[[IgnoredVulns]]
+id = "GHSA-f88m-g3jw-g9cj"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "sharp 0.34.5 via the optional @huggingface/transformers, which pins ^0.34.5; the 0.35 fix is outside its range and ships different native binaries. Waiting on a transformers release that accepts sharp 0.35."
+
+[[IgnoredVulns]]
+id = "GHSA-rgj7-g3m4-5g8c"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "sharp 0.34.5 via the optional @huggingface/transformers, which pins ^0.34.5; the 0.35 fix is outside its range and ships different native binaries. Waiting on a transformers release that accepts sharp 0.35."
+
+[[IgnoredVulns]]
+id = "GHSA-wq5f-xc86-pv6w"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "sharp 0.34.5 via the optional @huggingface/transformers, which pins ^0.34.5; the 0.35 fix is outside its range and ships different native binaries. Waiting on a transformers release that accepts sharp 0.35."
+
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "cross-spawn 7.0.6 in lib/diagram-render, a build-time dependency of the committed bundle; nothing spawns through it at runtime. Bumping it means rebuilding and requalifying lib/diagram-render/dist."
+
+[[IgnoredVulns]]
+id = "GHSA-m6qr-m48x-3xhh"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "cross-spawn 7.0.6 in lib/diagram-render, a build-time dependency of the committed bundle; nothing spawns through it at runtime. Bumping it means rebuilding and requalifying lib/diagram-render/dist."
+
+[[IgnoredVulns]]
+id = "GHSA-w3gc-668g-rf8f"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "cross-spawn 7.0.6 in lib/diagram-render, a build-time dependency of the committed bundle; nothing spawns through it at runtime. Bumping it means rebuilding and requalifying lib/diagram-render/dist."
+
+[[IgnoredVulns]]
+id = "GHSA-hrxw-jjj6-2g2j"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "dompurify 3.4.17 inside the committed lib/diagram-render bundle (pinned override). The fix needs a bundle rebuild and requalification; the render page is offline and loads only the pack's own bundle and the user's diagram source."
+
+[[IgnoredVulns]]
+id = "GHSA-qm7q-q8h9-jg8q"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "dompurify 3.4.17 inside the committed lib/diagram-render bundle (pinned override). The fix needs a bundle rebuild and requalification; the render page is offline and loads only the pack's own bundle and the user's diagram source."
+
+[[IgnoredVulns]]
+id = "GHSA-v56q-mh7h-f735"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "immutable 4.3.8 in lib/diagram-render (build tooling). The fix needs a bundle rebuild; no untrusted input reaches it at runtime."
+
+[[IgnoredVulns]]
+id = "GHSA-xvcm-6775-5m9r"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "immutable 4.3.8 in lib/diagram-render (build tooling). The fix needs a bundle rebuild; no untrusted input reaches it at runtime."
+
+[[IgnoredVulns]]
+id = "GHSA-238p-pmpm-9mq7"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "katex 0.16.47 in lib/diagram-render (mermaid's math renderer). The fix (0.18.2) is outside mermaid 11's ^0.16 range and needs a bundle rebuild; it requires pre-existing prototype pollution in an offline single-bundle page. Low severity."
