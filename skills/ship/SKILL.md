@@ -2185,6 +2185,13 @@ error and act on its cause:
   (`git merge origin/<branch-name> --no-edit`) — never `--force`, never
   `--force-with-lease`. The merge changes the code under test, so rerun Steps 5–16 on
   the merged tree before pushing again.
+- **`GH007` (email privacy):** a commit carries an address the account keeps private;
+  this is not a merge problem. Tell the user to set `user.email` to their GitHub
+  noreply address and rewrite this branch's unpushed commits with it, then rerun
+  Step 16 and push again.
+- **Any other refusal from the remote** (a protected branch, a rule set): quote the
+  remote's message, passed through `vibe-redact`, and report it; do not read it as a
+  merge problem.
 - **Authentication or permission failure:** report it; the user repairs credentials or
   access. Then rerun Step 16 and push again.
 - **A pre-push hook blocked it** (the credential guard above, or the project's own

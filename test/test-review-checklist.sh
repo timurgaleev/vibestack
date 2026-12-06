@@ -513,6 +513,13 @@ done
 gq -F 'or any agents/openai.yaml' "$SRC/lib/snippets/adversarial-review.md" \
   && ok "adversarial prompt names agents/openai.yaml in the boundary" || no "adversarial prompt boundary lacks agents/openai.yaml"
 
+echo "Ship push refusals"
+PUSHP=$(awk '/^\*\*Push-failure protocol\.\*\*/{on=1} /^Never bypass a guard/{on=0} on' "$SHIP" | tr '\n' ' ')
+printf '%s' "$PUSHP" | gq -E 'GH007.{0,250}user\.email.{0,120}noreply' \
+  && ok "a GH007 refusal says to set user.email to the noreply address" || no "GH007 falls through to the non-fast-forward merge"
+printf '%s' "$PUSHP" | gq -iE 'any other refusal.{0,200}quote' \
+  && ok "another remote refusal is quoted, not read as a merge problem" || no "other remote refusals have no row"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
