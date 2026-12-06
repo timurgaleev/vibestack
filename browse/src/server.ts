@@ -774,6 +774,7 @@ export const __testInternals__ = {
   setLastActivity: (t: number) => { lastActivity = t; },
   formatExplicitPortUnavailableError,
   formatRandomPortUnavailableError,
+  findPort,
   // Reset the module-level shutdown latch so tests that drive shutdown to
   // completion (process.exit-stubbed) can be followed by tests that also
   // need shutdown to fire. Without this, the second test's shutdown
@@ -913,6 +914,13 @@ const RANDOM_PORT_MIN = 10000;
 const RANDOM_PORT_MAX = 49151;
 const RANDOM_PORT_RETRIES = 5;
 
+/**
+ * Ports inside the scan range that Chromium refuses to load (net::ERR_UNSAFE_PORT;
+ * kRestrictedPorts in chromium net/base/port_util.cc). A daemon bound to one
+ * serves pages its own browser can never open.
+ */
+const CHROMIUM_UNSAFE_PORTS: ReadonlySet<number> = new Set([10080]);
+
 function normalizePortError(err: unknown): Extract<PortCheckResult, { available: false }> {
   const maybeNodeError = err as NodeJS.ErrnoException | undefined;
   return {
@@ -1010,7 +1018,10 @@ async function findPort(): Promise<number> {
   // Random port with retry
   const attempts: FailedPortAttempt[] = [];
   for (let attempt = 0; attempt < RANDOM_PORT_RETRIES; attempt++) {
-    const port = RANDOM_PORT_MIN + Math.floor(Math.random() * (RANDOM_PORT_MAX - RANDOM_PORT_MIN));
+    let port: number;
+    do {
+      port = RANDOM_PORT_MIN + Math.floor(Math.random() * (RANDOM_PORT_MAX - RANDOM_PORT_MIN));
+    } while (CHROMIUM_UNSAFE_PORTS.has(port));
     const result = await checkPortAvailable(port);
     if (result.available) {
       return port;
