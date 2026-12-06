@@ -5,7 +5,7 @@
 import type { BrowserManager } from './browser-manager';
 import { handleSnapshot } from './snapshot';
 import { getCleanText } from './read-commands';
-import { READ_COMMANDS, WRITE_COMMANDS, META_COMMANDS, PAGE_CONTENT_COMMANDS, wrapUntrustedContent, canonicalizeCommand } from './commands';
+import { READ_COMMANDS, WRITE_COMMANDS, META_COMMANDS, isPageContentInvocation, wrapUntrustedContent, canonicalizeCommand } from './commands';
 import { handleDomainSkillCommand } from './domain-skill-commands';
 import { handleSkillCommand } from './browser-skill-commands';
 import { validateNavigationUrl } from './url-validation';
@@ -703,7 +703,7 @@ export async function handleMetaCommand(
               lastWasWrite = true;
             } else if (READ_COMMANDS.has(name)) {
               result = await handleReadCommand(name, cmdArgs, activeSession());
-              if (PAGE_CONTENT_COMMANDS.has(name)) {
+              if (isPageContentInvocation(name, cmdArgs)) {
                 result = wrapUntrustedContent(result, bm.getCurrentUrl());
               }
               lastWasWrite = false;
