@@ -27,6 +27,7 @@ for c in "$HERE/../skills/careful/bin/hook-extract.sh" \
   if [ -f "$c" ]; then HELPER="$c"; break; fi
 done
 
+# shellcheck source=/dev/null  # one of several install locations, chosen above
 if [ -n "$HELPER" ] && . "$HELPER" 2>/dev/null && ENCODED=$(vibe_hook_json_string "$REMINDER"); then
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":%s}}\n' "$ENCODED"
 else
