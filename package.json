@@ -10,6 +10,7 @@
     "start": "bun run browse/src/server.ts",
     "build": "bash browse/scripts/build-node-server.sh",
     "vendor:xterm": "mkdir -p extension/lib && cp node_modules/xterm/lib/xterm.js extension/lib/xterm.js && cp node_modules/xterm/css/xterm.css extension/lib/xterm.css && cp node_modules/xterm-addon-fit/lib/xterm-addon-fit.js extension/lib/xterm-addon-fit.js",
+    "test": "bash scripts/run-tests.sh",
     "test:evals": "RUN_EVALS=1 bun test test/evals/",
     "test:runner": "bun test test/evals/session-runner-timeout.test.ts",
     "test:compliance": "bun run test/evals/compliance/run.ts",

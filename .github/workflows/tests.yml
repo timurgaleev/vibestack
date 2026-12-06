@@ -122,6 +122,7 @@ jobs:
           - test-qa-rubric.sh
           - test-office-hours-contract.sh
           - test-setup-deploy-config.sh
+          - test-ci-matrix.sh
     steps:
       - uses: actions/checkout@v4
 
@@ -323,3 +324,42 @@ jobs:
             esac
           done < <({ find skills -type f -path '*/bin/*.sh'; find bin -maxdepth 1 -type f; } 2>/dev/null)
           exit $status
+
+  shellcheck:
+    name: shell scripts pass shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ubuntu-latest ships shellcheck. Warning level: style notes are not gated.
+      - name: shellcheck -S warning
+        run: |
+          files=()
+          for f in bin/* lib/*.sh skills/*/bin/*.sh scripts/*.sh; do
+            [ -f "$f" ] || continue
+            # The two hook scripts get their inline disables with the hook
+            # coverage work; until then they are not linted here.
+            case "$f" in skills/careful/bin/check-careful.sh|skills/freeze/bin/check-freeze.sh) continue ;; esac
+            head -n1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
+          done
+          status=0
+          shellcheck -S warning "${files[@]}" || status=1
+          # install and uninstall print literal "~/..." paths on purpose
+          # (SC2088); their two unused counters (hook_count, config_kept) are
+          # excluded until they are removed (SC2034).
+          shellcheck -S warning -e SC2088,SC2034 install uninstall || status=1
+          exit "$status"
+
+  actionlint:
+    name: workflows pass actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: actionlint
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/actionlint.tgz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
