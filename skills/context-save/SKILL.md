@@ -103,10 +103,15 @@ git log --oneline -10 2>/dev/null
 Using the gathered state plus your conversation history, produce a summary covering:
 
 1. **What's being worked on** — the high-level goal or feature
-2. **Decisions made** — architectural choices, trade-offs, approaches chosen and why
-3. **Remaining work** — concrete next steps, in priority order, each marked with
+2. **Active decisions** — the choices that bind now (architecture, trade-offs,
+   approach) and why. When a decision changes, replace the old entry; never keep
+   superseded choices beside the current one
+3. **Reversals / do-not-repeat** — every approach this work dropped, as
+   `~~old~~ -> current (reason)`, so a resumed session does not walk back into it
+   (`- None.` when nothing was dropped)
+4. **Remaining work** — concrete next steps, in priority order, each marked with
    how this session knows it (see the provenance table below)
-4. **Notes** — anything a future session needs to know (gotchas, blocked items,
+5. **Notes** — anything a future session needs to know (gotchas, blocked items,
    open questions, things that were tried and didn't work)
 
 **Remaining Work provenance.** A resumed session cannot tell a command you ran
@@ -134,9 +139,14 @@ matches them by exact text. Before writing, check every item's final
 parenthesised token, and rewrite any that is not one of the five as
 `(path assumed)`; the Marker scan below catches what slips through.
 
-**Decisions Made claims are backed.** A decision that states what a file
+**Active Decisions claims are backed.** A decision that states what a file
 contains ("the config sets X", "only two callers") must rest on a grep, wc or
 Read of that file in this session; otherwise end it with `(path assumed)`.
+
+**A stub save carries forward.** When this session adds little (a quick save
+with no new decisions or steps), read the latest checkpoint for this branch and
+carry forward its Active Decisions, Reversals and every still-open Remaining
+Work item, with their markers, instead of dropping them.
 
 If the user provided a title, use it. Otherwise, infer a concise title (3-6 words)
 from the work being done.
@@ -221,9 +231,13 @@ files_modified:
 
 {1-3 sentences describing the high-level goal and current progress}
 
-### Decisions Made
+### Active Decisions
 
-{Bulleted list of architectural choices, trade-offs, and reasoning}
+{Bulleted list of the choices that bind now and why; a changed decision replaces its old entry}
+
+### Reversals / Do-Not-Repeat
+
+{One bullet per dropped approach: `~~old~~ -> current (reason)`; `- None.` when none}
 
 ### Next Focus
 
