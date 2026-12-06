@@ -762,24 +762,7 @@ Quality scoring rubric:
 A path whose only tests are ★ is **weakly covered**, not covered: it stays a gap for the
 coverage percentage and the gate.
 
-### E2E Test Decision Matrix
-
-When checking each branch, also determine whether a unit test or E2E/integration test is the right tool:
-
-**RECOMMEND E2E (mark as [→E2E] in the diagram):**
-- Common user flow spanning 3+ components/services (e.g., signup → verify email → first login)
-- Integration point where mocking hides real failures (e.g., API → queue → worker → DB)
-- Auth/payment/data-destruction flows — too important to trust unit tests alone
-
-**RECOMMEND EVAL (mark as [→EVAL] in the diagram):**
-- Critical LLM call that needs a quality eval (e.g., prompt change → test output still meets quality bar)
-- Changes to prompt templates, system instructions, or tool definitions
-
-**STICK WITH UNIT TESTS:**
-- Pure function with clear inputs/outputs
-- Internal helper with no side effects
-- Edge case of a single function (null input, empty array)
-- Obscure/rare flow that isn't customer-facing
+{{include lib/snippets/test-decision-matrix.md}}
 
 ### REGRESSION RULE (mandatory)
 
@@ -830,7 +813,7 @@ QUALITY: ★★★:2 ★★:2 ★:1  |  GAPS: 9 (1 weakly covered, 2 E2E, 1 eval
 ```
 
 Legend: ★★★ behavior + edge + error  |  ★★ happy path  |  ★ smoke check
-[→E2E] = needs integration test  |  [→EVAL] = needs LLM eval
+[→E2E] (headless|browser) = needs E2E test, per the matrix  |  [→EVAL] = needs LLM eval
 
 **Fast path:** All paths covered → "Step 7: All new code paths have test coverage ✓" Continue.
 
@@ -842,7 +825,7 @@ If test framework detected (or bootstrapped in Step 4):
 - **Extend first.** When an existing test file, table-driven test or shared fixture already covers the unit, add the case there (a row, an assertion, a fixture variant) instead of writing a near-duplicate file. List extended files in `tests_extended`.
 - Every new or extended test must clear the test value bar above. Put its value card as a header comment on the test (`Value: protects=…; fails_when=…; why_new=…; seam=none`). A gap whose test cannot answer the four questions stays a gap — record it in `tests_rejected` with the reason instead of writing a weak test to lift the percentage.
 - Generate unit tests. Mock only dependencies unrelated to the behavior under test (DB, API, Redis when they are incidental); never mock the thing the test claims to protect.
-- For paths marked [→E2E]: generate integration/E2E tests using the project's E2E framework (Playwright, Cypress, Capybara, etc.)
+- For paths marked [→E2E] (headless): drive the app programmatically against contract-backed local twins. For [→E2E] (browser): use the project's browser E2E framework (Playwright, Cypress, Capybara, etc.)
 - For paths marked [→EVAL]: generate eval tests using the project's eval framework, or flag for manual eval if none exists
 - Write tests that exercise the specific uncovered path with real assertions
 - Run each test. A failure of the test itself (import, fixture, typo) → fix once, else drop it and note the gap. A failure **on its own assertion** means the product does not do what the test claims: keep the test unchanged, never revert or bend it, and list it in `product_failures` (a regression test red at HEAD is the REGRESSION RULE's case).

@@ -413,24 +413,7 @@ Quality scoring rubric:
 
 {{include lib/snippets/test-value-bar.md}}
 
-### E2E Test Decision Matrix
-
-When checking each branch, also determine whether a unit test or E2E/integration test is the right tool:
-
-**RECOMMEND E2E (mark as [→E2E] in the diagram):**
-- Common user flow spanning 3+ components/services (e.g., signup → verify email → first login)
-- Integration point where mocking hides real failures (e.g., API → queue → worker → DB)
-- Auth/payment/data-destruction flows — too important to trust unit tests alone
-
-**RECOMMEND EVAL (mark as [→EVAL] in the diagram):**
-- Critical LLM call that needs a quality eval (e.g., prompt change → test output still meets quality bar)
-- Changes to prompt templates, system instructions, or tool definitions
-
-**STICK WITH UNIT TESTS:**
-- Pure function with clear inputs/outputs
-- Internal helper with no side effects
-- Edge case of a single function (null input, empty array)
-- Obscure/rare flow that isn't customer-facing
+{{include lib/snippets/test-decision-matrix.md}}
 
 ### REGRESSION RULE (mandatory)
 
@@ -482,7 +465,7 @@ QUALITY: ★★★:2 ★★:2 ★:1  |  GAPS: 9 (2 E2E, 1 eval, 1 weak)
 
 Legend: ★★★ behavior + edge + error  |  ★★ happy path  |  ★ smoke check
 [★ WEAK] = only a weak test; counts as a gap, not as tested
-[→E2E] = needs integration test  |  [→EVAL] = needs LLM eval
+[→E2E] (headless|browser) = needs E2E test, per the matrix  |  [→EVAL] = needs LLM eval
 
 **Fast path:** All paths covered → "Test review: All new code paths have test coverage ✓" Continue.
 

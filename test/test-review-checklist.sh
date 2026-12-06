@@ -464,6 +464,25 @@ for f in skills/plan-ceo-review/SKILL.md skills/plan-eng-review/SKILL.md; do
     && ok "$f: a narrowing option is never recommended without a named harm" || no "$f: narrowing options can be recommended without harm"
 done
 
+echo "Test decision matrix"
+TDM="$SRC/lib/snippets/test-decision-matrix.md"
+if [ -f "$TDM" ]; then
+  gq 'RECOMMEND HEADLESS E2E' "$TDM" && gq 'RECOMMEND BROWSER E2E' "$TDM" && gq -i 'contract-backed local twins' "$TDM" \
+    && ok "matrix splits headless and browser E2E" || no "matrix lacks the headless/browser split"
+  gq -i 'digital-twin' "$TDM" && no "matrix names a skill the pack does not ship" || ok "matrix names no unshipped skill"
+else
+  no "lib/snippets/test-decision-matrix.md is missing"
+fi
+"$SRC/bin/vibe-render-skill" "$SRC/skills/plan-eng-review/SKILL.md" "$TMP/plan-eng-review.md" >/dev/null 2>&1 || no "plan-eng-review does not render"
+for s in ship plan-eng-review; do
+  [ -f "$TDM" ] && contains "$TMP/$s.md" "$TDM" && ok "$s renders the shared matrix" || no "$s does not render the shared matrix"
+  gq -F 'RECOMMEND E2E (mark as [→E2E] in the diagram)' "$TMP/$s.md" && no "$s keeps the old browser-only matrix" || ok "$s has no old matrix"
+done
+step "$TMP/ship.md" '## Step 7:' | gq -i 'headless.*local twins\|local twins.*headless' \
+  && ok "ship generates headless E2E against local twins" || no "ship sends every [→E2E] to a browser framework"
+hits="$(grep -rn '100% test coverage' "$SRC/skills" "$SRC/lib/snippets" 2>/dev/null || true)"
+[ -z "$hits" ] && ok "no skill sets 100% coverage as the goal" || no "100% coverage goal remains: $(printf '%s' "$hits" | cut -d: -f1 | sort -u | tr '\n' ' ')"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \
