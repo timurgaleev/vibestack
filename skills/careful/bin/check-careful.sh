@@ -464,7 +464,8 @@ _careful_outside() {
       t="$_CD_DIR/$t"
       [[ $t =~ $_RX_DEV_NODE ]] && return 0
       [[ $t =~ $_RX_SYSDIR ]] && return 0
-      return 1 ;;
+      _careful_tmp_ok "$t" && return 1
+      [[ $t =~ $_RX_CACHE ]] && return 1 ;;
   esac
   t="${t%/}"
   [ -n "$t" ] || return 0

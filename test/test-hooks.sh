@@ -550,6 +550,10 @@ ask	rm -rf "${VIBESTACK_HOME:-$HOME/.vibestack}/projects"
 ask	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/../.ssh/id_rsa"
 ask	R=$(pwd); F="$R/.vibestack/tmp/../../src/main.c"; rm -f "$F"
 ask	F="$R/src/main.c"; rm -f "$F"
+ask	cd ~/Documents && rm -f notes.txt
+ask	cd /srv/app; rm -f config.yml
+allow	cd sub && rm -f notes.txt
+allow	cd /var/folders/zz/abc/T/x && rm -f notes.txt
 CASES
 
 echo "careful — the scratch exemption cannot be talked into a real delete"
