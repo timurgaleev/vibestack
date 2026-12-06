@@ -470,6 +470,8 @@ allow	rm -rf ~/.cache/pip
 allow	rm -rf .pytest_cache .mypy_cache htmlcov build/ dist/ *.egg-info
 allow	rm -rf /tmp/x 2>/dev/null; mkdir -p /tmp/x
 allow	TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT; ls
+allow	ERR=""; ERR=$(mktemp); trap 'rm -f "$ERR"' EXIT; ls
+allow	J=$(mktemp -t tasks.XXXXXX); sort "$J" > "$J.sorted"; rm -f "$J.sorted" "$J"
 allow	cd app && rm -rf node_modules
 allow	python3 -m pytest -q; rm -rf /tmp/pytest-of-user
 allow	cd /tmp/x && make 2>&1 | tee log && rm -rf repro
@@ -514,8 +516,28 @@ echo "careful — the scratch exemption cannot be talked into a real delete"
 careful_rows "$TMPHOME" <<'CASES'
 ask	D=$(mktemp -d); D=$HOME/work; rm -rf "$D"
 ask	D=$(mktemp -d); for D in ~/work; do rm -rf "$D"; done
+ask	rm -rf "$D/x"; D=$(mktemp -d)
+ask	D=$(mktemp -d); D=""; rm -rf "$D/x"
+ask	D=~/work; D=""; D=$(mktemp -d); rm -rf "$D"
+ask	J=$(mktemp -d); rm -rf "$J../x"
+ask	J=$(mktemp -d); rm -rf "$J.d/"*
 ask	rm -rf /tmp/../Users/someone
 ask	rm -rf "$NEVER_SET/cache"
+CASES
+echo "careful — the user's own TMPDIR is scratch, read before mktemp only when empty"
+TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
+allow	rm -rf /var/folders/zz/abc/T/vibe-claude.Ab12Cd
+allow	D='/var/folders/zz/abc/T/vibe-claude.Ab12Cd'; trap 'rm -rf "$D"' EXIT; ls
+allow	cd /var/folders/zz/abc/T/x && rm -rf repro
+allow	E=""; trap 'rm -f "$E"' EXIT; E=$(mktemp); ls
+ask	rm -rf /var/folders/zz/abc/T
+ask	rm -rf /var/folders/zz/abc/T/*
+ask	rm -rf /var/folders/zz/abc/T/../../x
+ask	rm -rf /var/folders/zz/abc/Tother/x
+ask	trap 'rm -rf "$D/"*' EXIT; D=$(mktemp -d)
+CASES
+TMPDIR=/Users careful_rows "$TMPHOME" <<'CASES'
+ask	rm -rf /Users/someone/x
 CASES
 SYMDIR=$(mktemp -d /tmp/careful-sym.XXXXXX)
 mkdir -p "$TMPHOME/outside/sub"

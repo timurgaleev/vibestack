@@ -220,6 +220,17 @@ _RX_ROOT="^(/+|/+\*|${_RX_HOME}(/+|/+\*)?|/(usr|etc|var|home|opt|bin|sbin|lib|li
 _RX_DEV_NODE='^/dev/(sd|nvme|hd|vd|xvd|mmcblk|loop|disk|rdisk|md|dm-|nbd|sr|mapper/|sg[0-9]|zram[0-9]|ram[0-9]|mtd|ubi)'
 _RX_SYSDIR='^/(etc|usr|boot|bin|sbin|lib|lib32|lib64|root|opt|var/(lib|log|db|spool)|System|Library|private/etc)/'
 _CAREFUL_CWD="${PWD%/}"
+# The user's own temp folder ($TMPDIR, /var/folders/.../T on macOS) is scratch
+# too, unless it is relative, holds glob or space characters, is a protected
+# folder, or is home or a folder above home.
+_TMPROOT="${TMPDIR:-}"
+_TMPROOT="${_TMPROOT%/}"
+case "$_TMPROOT" in /?*) ;; *) _TMPROOT="" ;; esac
+case "$_TMPROOT" in *[[:space:]*?\[]*) _TMPROOT="" ;; esac
+if [ -n "$_TMPROOT" ]; then
+  [[ $_TMPROOT =~ $_RX_ROOT ]] && _TMPROOT=""
+  case "${HOME%/}/" in "$_TMPROOT"/*) _TMPROOT="" ;; esac
+fi
 
 _TMPVARS=" "
 _SCRATCH=0
@@ -240,23 +251,33 @@ _D=""
 _Q="[\"']"
 _careful_strip() { _S="${1#$_Q}"; _S="${_S#$_Q}"; _S="${_S%$_Q}"; _S="${_S%$_Q}"; }
 
-# Variables assigned from mktemp anywhere in the command (NAME=$(mktemp ...)),
-# exactly once, and never written any other way (for NAME in, read NAME, unset
-# NAME): a reassigned variable is no longer known to hold scratch.
+# Variables assigned from mktemp (NAME=$(mktemp ...)), never read with a path
+# after them before that assignment ("$NAME/x" there means /x), never assigned
+# again after it, assigned before it only to empty (NAME=""), and never written
+# any other way (for NAME in, read NAME, unset NAME): anything else is not
+# known to hold scratch when the rm runs.
 _careful_find_tmpvars() {
   local s="$CMD_MEDIUM" re='(^|[[:space:];&|(])([A-Za-z_][A-Za-z0-9_]*)="?[$][(][[:space:]]*mktemp([^[:alnum:]_]|$)'
   case "$s" in *mktemp*) ;; *) return 0 ;; esac
-  local name r c ra rb
+  local name m before after ra re0 ru rb
   while [[ $s =~ $re ]]; do
-    name="${BASH_REMATCH[2]}"
-    s="${s#*"${BASH_REMATCH[0]}"}"
-    r="$CMD_MEDIUM"; c=0; ra="(^|[[:space:];&|(])${name}[+]?="
-    while [[ $r =~ $ra ]]; do c=$((c + 1)); r="${r#*"${BASH_REMATCH[0]}"}"; done
+    name="${BASH_REMATCH[2]}"; m="${BASH_REMATCH[0]}"
+    s="${s#*"$m"}"
+    before="${CMD_MEDIUM%%"$m"*}"; after="${CMD_MEDIUM#*"$m"}"
+    ra="(^|[[:space:];&|(])${name}[+]?="
+    re0="(^|[[:space:];&|(])${name}=(\"\"|'')?([[:space:];&|)]|\$)"
+    ru="[\$][{]?${name}[}]?[\"']?/"
     rb="(^|[^\$A-Za-z0-9_{])${name}([^A-Za-z0-9_=+]|\$)"
-    [ "$c" -gt 1 ] || [[ $CMD_MEDIUM =~ $rb ]] || _TMPVARS="$_TMPVARS$name "
+    [[ $after =~ $ra ]] && continue
+    [[ $before =~ $ru ]] && continue
+    while [[ $before =~ $re0 ]]; do before="${before/"${BASH_REMATCH[0]}"/ }"; done
+    [[ $before =~ $ra ]] && continue
+    [[ $CMD_MEDIUM =~ $rb ]] || _TMPVARS="$_TMPVARS$name "
   done
   return 0
 }
+# "$T.suffix": a sibling file named after a mktemp result (never a path below it).
+_RX_TMP_SIB='^[$][{]?([A-Za-z_][A-Za-z0-9_]*)[}]?[.][A-Za-z0-9_-]+$'
 _careful_is_tmpvar() { case "$_TMPVARS" in *" $1 "*) return 0 ;; esac; return 1; }
 
 # A $VAR-led word: _R is the word with VAR's value from an assignment in the
@@ -312,14 +333,19 @@ _careful_join_dir() {
 # the whole scratch root, not one job's scratch.
 _careful_tmp_ok() {
   local p="$1" root rest cur seg
-  [[ $p =~ $_RX_TMP ]] || return 1
   case "/$p/" in */../*) return 1 ;; esac
-  case "$p" in
-    /private/var/tmp/*) root=/private/var/tmp ;;
-    /private/tmp/*) root=/private/tmp ;;
-    /var/tmp/*) root=/var/tmp ;;
-    *) root=/tmp ;;
-  esac
+  if [[ $p =~ $_RX_TMP ]]; then
+    case "$p" in
+      /private/var/tmp/*) root=/private/var/tmp ;;
+      /private/tmp/*) root=/private/tmp ;;
+      /var/tmp/*) root=/var/tmp ;;
+      *) root=/tmp ;;
+    esac
+  elif [ -n "$_TMPROOT" ]; then
+    case "$p" in *[[:space:]]*) return 1 ;; "$_TMPROOT"/?*) root="$_TMPROOT" ;; *) return 1 ;; esac
+  else
+    return 1
+  fi
   rest="${p#"$root"/}"
   cur="$root"
   case "${rest%%/*}" in ''|*[!.*?]*) ;; *) return 1 ;; esac
@@ -357,6 +383,7 @@ _careful_is_root() {
 _careful_rm_safe() {
   local t="$1" rest
   case "/$t/" in */../*) return 1 ;; esac
+  [[ $t =~ $_RX_TMP_SIB ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 0
   if [[ $t =~ $_RX_VAR ]]; then
     rest="${BASH_REMATCH[3]}"
     if _careful_is_tmpvar "${BASH_REMATCH[1]}"; then
@@ -388,6 +415,7 @@ _careful_outside() {
   case "/$t/" in */../*) return 0 ;; esac
   [[ $t =~ $_RX_DEV_NODE ]] && return 0
   case "$t" in /dev/*|/proc/*|/tmp|/tmp/|/var/tmp|/var/tmp/|/private/tmp|/private/tmp/) return 1 ;; esac
+  [[ $t =~ $_RX_TMP_SIB ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 1
   if [[ $t =~ $_RX_VAR ]]; then
     _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 1
     _careful_resolve "$t"
@@ -436,7 +464,7 @@ _careful_cd() {
           case "$t" in /*|'~'*|'$'*|*'`'*|*'*'*) ;; *) case "/$t/" in */../*) ;; *) scr=1 ;; esac ;; esac
         fi
         _careful_join_dir "${_CD_DIR:-$_CAREFUL_CWD}" "$t"
-        if [ -n "$_D" ] && [[ "${_D%/}/x" =~ $_RX_TMP ]]; then
+        if [ -n "$_D" ] && _careful_tmp_ok "${_D%/}/x"; then
           case "/$t/" in */../*) ;; *) scr=1 ;; esac
         fi
       fi ;;

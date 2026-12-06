@@ -193,12 +193,13 @@ A recursive delete passes when every target is one of these, in any command shap
 
 - Build output: `node_modules`, `.next`, `dist`, `__pycache__`, `.cache`, `build`, `.turbo`, `coverage`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`, `htmlcov`, `.eggs`, `.venv`, `venv`, `*.egg-info`
 - Caches: `~/.cache`, `~/.npm`, `~/.bun/install/cache`, `~/.cargo/registry`, `~/.local/share/uv`, `~/Library/Caches`
-- Scratch: a path under `/tmp` or `/var/tmp` (not the folder itself or a bare `/tmp/*`), a variable assigned once in the same command from `mktemp` (`T=$(mktemp -d); trap 'rm -rf "$T"' EXIT`), and relative paths after a `cd` into scratch chained with `&&`
+- Scratch: a path under `/tmp`, `/var/tmp` or your own `$TMPDIR` (not the folder itself or a bare `/tmp/*`), a variable assigned once in the same command from `mktemp` (`T=$(mktemp -d); trap 'rm -rf "$T"' EXIT`; an earlier `T=""` is fine) and a `"$T.suffix"` file beside it, and relative paths after a `cd` into scratch chained with `&&`
 
 Scratch never covers a path with `..`, a folder on the way down that is a
-symlink, a variable assigned twice or written any other way (`for`, `read`),
-`"$T/"` (an empty `mktemp` result would make it `/`), or a variable the
-command never assigns.
+symlink, a variable assigned again after `mktemp` or written any other way
+(`for`, `read`), `"$T/x"` before the `mktemp` line or `"$T/"` after it (an
+empty `mktemp` result would make it `/`), or a variable the command never
+assigns.
 
 ## Project patterns (additive only)
 
