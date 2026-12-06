@@ -70,6 +70,8 @@ Read on demand (do not preload both):
 4. **Outbound isolation:** Synthetic credentials (`sk_test_*`, refuse `sk_live_*`) and runner-scoped outbound isolation.
 5. **Observed use:** Each twin counts the requests it served, and every scenario asserts the count is at least 1 for each service it claims. A suite that never reached the twin proves nothing about it.
 
+Rules 2, 3 and 5 are written for an HTTP twin you run (Tier 2 to 4). A Tier 1 simulator keeps its own lifecycle and validation: for an in-process fake (moto `mock_aws`, `sam local invoke`) there is no port or request count, so each scenario asserts the state the call left behind (the S3 object, the queued message, the invocation result), and `no_claim` names what the simulator does not check against `tests/contracts/<service>/`.
+
 ## 5. Required Verification — Run the Suite Through `vibe-evidence`
 
 Stage every new file the suite runs first (`git add` the twins, contracts, tests and any new source they import): the tree hash covers tracked files only, so a READY over untracked files proves nothing. Run the twin suite once through the evidence ledger, with the exact command as ONE single-quoted string (replace `<test command>` with `pytest tests/e2e`, `npm test`, `go test ./...`, etc.). Pipe neither the run line nor the test command: the ledger keeps the status of a pipeline's last stage, so `pytest | tee log` records a pass for a failing suite. Keep a log with a plain `> file` redirect inside the command instead.
