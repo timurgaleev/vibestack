@@ -461,7 +461,7 @@ Driven by `/plan-devex-review` (target: Champion-tier TTHW for the OSS-contribut
 14. `docs/external-tools.md` — honest disclosure that vibestack does not bundle the browse daemon or `vibe-model-benchmark`. Rewrote 5 SKILL.md NEEDS_SETUP blocks and 3 docs/skills.md descriptions to point here instead of the non-existent `./setup`.
 
 **Verification artifacts:**
-- All hook tests pass (8 careful+freeze, 6 vibe-skill-track).
+- All hook tests pass (8 careful+freeze).
 - `install` + `uninstall` round-trip tested in isolated `$HOME`.
 - Brand audit clean (zero hits across `skills/`, `docs/`, `README.md`, `TODOS.md`, `CHANGELOG.md`).
 - Skill count consistent (46 across `skills/`, README, docs/skills.md).

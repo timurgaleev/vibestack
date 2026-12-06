@@ -5,8 +5,10 @@
 #
 # THIS IS A GUARDRAIL, NOT ENFORCEMENT. `git push --no-verify` bypasses it, as
 # does `VIBESTACK_REDACT_PREPUSH=skip`. It catches accidental credential
-# pushes, the most common real-world leak. It does NOT scan history, binary
-# files, or unchanged lines — history scanning is /cso's job.
+# pushes, the most common real-world leak. It scans the added lines of every
+# file in the pushed range, binary and UTF-16 blobs included (the diff runs with
+# --text). It does NOT scan history or unchanged lines — history scanning is
+# /cso's job.
 #
 # Git pre-push interface: refs arrive on STDIN, one per line:
 #   <local ref> <local sha> <remote ref> <remote sha>

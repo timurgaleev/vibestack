@@ -779,6 +779,11 @@ o="$(cd "$DR/work/db" && "$BIN/vibe-diff-scope" main 2>&1)"
 printf '%s\n' "$o" | grep -qx 'SCOPE_FRONTEND=true' && printf '%s\n' "$o" | grep -qx 'SCOPE_AUTH=true' \
   && ok "diff-scope: a subdirectory with diff.relative still sees the whole repo" || no "diff-scope: diff.relative narrowed scope: $(printf '%s' "$o" | tr '\n' ' ')"
 
+# vibe-certify --help prints usage and exits 0 instead of treating --help as a target.
+o="$("$BIN/vibe-certify" --help 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && printf '%s\n' "$o" | grep -q '^Usage: vibe-certify' \
+  && ok "certify --help prints usage, exit 0" || no "certify --help: rc=$rc '$(printf '%s' "$o" | head -1)'"
+
 # JSONL append: a store whose last record lost its trailing newline (hand edit,
 # truncated write) must not glue the next record onto it. Each writer runs once,
 # the newline is stripped, the writer runs again: both records must parse.

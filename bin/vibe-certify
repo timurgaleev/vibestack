@@ -17,6 +17,10 @@
 # Usage: vibe-certify [target ...]   (default: claude cursor kiro codex copilot)
 set -uo pipefail
 
+case "${1:-}" in
+  -h|--help) echo "Usage: vibe-certify [target ...]   (default: claude cursor kiro codex copilot)"; exit 0 ;;
+esac
+
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TARGETS=("$@")
 [ ${#TARGETS[@]} -eq 0 ] && TARGETS=(claude cursor kiro codex copilot)

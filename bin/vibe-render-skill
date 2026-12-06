@@ -65,8 +65,16 @@ SKILL_NAME="$(basename "$(dirname "$SOURCE")")"
 DEST_DIR="$(dirname "$DEST")"
 mkdir -p "$DEST_DIR" || { echo "render: infra: cannot create dest dir: $DEST_DIR" >&2; exit 3; }
 
-TMP="$(mktemp "$DEST_DIR/.SKILL.XXXXXX")" || {
-  echo "render: infra: cannot create temp file in $DEST_DIR (disk full?)" >&2
+# A destination that is not a regular file (/dev/stdout, a pipe) or sits in a
+# directory we cannot write is streamed: the temp file lives in TMPDIR and is
+# copied out at the end, with no chmod and no sidecar.
+STREAM=0
+TMP_DIR="$DEST_DIR"
+if { [ -e "$DEST" ] && [ ! -f "$DEST" ]; } || [ ! -w "$DEST_DIR" ]; then
+  STREAM=1; TMP_DIR="${TMPDIR:-/tmp}"
+fi
+TMP="$(mktemp "$TMP_DIR/.SKILL.XXXXXX")" || {
+  echo "render: infra: cannot create temp file in $TMP_DIR (disk full?)" >&2
   exit 3
 }
 
@@ -154,7 +162,7 @@ done < "$SOURCE"
 # python3 with a lambda replacement keeps the path fully literal — awk/sed
 # replacement semantics would corrupt paths containing `&` or backslashes.
 if [ -n "$SKILL_DIR_SUB" ]; then
-  SUB_TMP="$(mktemp "$DEST_DIR/.SKILL.sub.XXXXXX")" || {
+  SUB_TMP="$(mktemp "$TMP_DIR/.SKILL.sub.XXXXXX")" || {
     echo "render: infra: cannot create temp file for substitution" >&2; exit 3; }
   if ! VIBE_SKILL_DIR_SUB="$SKILL_DIR_SUB" python3 -I - "$TMP" > "$SUB_TMP" <<'PYEOF'
 import os, re, sys
@@ -168,6 +176,11 @@ PYEOF
   mv "$SUB_TMP" "$TMP" || {
     echo "render: infra: cannot replace temp file after substitution" >&2; exit 3; }
   SUB_TMP=""
+fi
+
+if [ "$STREAM" = "1" ]; then
+  cat "$TMP" > "$DEST" || { echo "render: infra: cannot write $DEST" >&2; exit 3; }
+  exit 0
 fi
 
 # Atomic move into place. mktemp creates 0600; normalize to 0644 to match install conventions.

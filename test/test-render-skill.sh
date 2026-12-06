@@ -306,6 +306,19 @@ for sk in plan-eng-review plan-ceo-review plan-devex-review; do
 done
 
 echo ""
+echo "== stdout and shared state text =="
+# A destination whose directory is not writable (/dev/stdout) gets its temp file
+# from TMPDIR, so the size measurement in CLAUDE.md works as written.
+n="$(bash "$RENDER" "$REPO_ROOT/skills/review/SKILL.md" /dev/stdout 2>/dev/null | wc -c | tr -d ' ')"
+if [ "${n:-0}" -gt 100000 ]; then pass "render to /dev/stdout ($n bytes)"
+else fail "render to /dev/stdout" "wrote ${n:-0} bytes"; fi
+# Telemetry is off and nothing reads its log, so no skill carries the block.
+if bash "$RENDER" "$REPO_ROOT/skills/ship/SKILL.md" /dev/stdout 2>/dev/null | grep -q 'Telemetry (run last)' \
+   || grep -q 'Telemetry (run last)' "$REPO_ROOT/lib/snippets/state-protocols.md"; then
+  fail "no telemetry block in rendered skills" "state-protocols still renders it"
+else pass "no telemetry block in rendered skills"; fi
+
+echo ""
 echo "== summary =="
 echo "  passed: $PASS"
 echo "  failed: $FAIL"
