@@ -14,9 +14,10 @@
  * The log is plain text on disk, so every value a command types (a fill
  * value, typed text, a js expression, a prompt answer, a cookie, header,
  * storage or skill-arg value) is replaced with [REDACTED] before truncation,
- * and the error text is scrubbed of the same values. Navigation and click
- * args are kept as typed. The page origin keeps its query parameter names but
- * not their values, since a GET form puts whatever the user typed there.
+ * and the error text is scrubbed of the same values. Click args are kept as
+ * typed. A goto/newtab URL and the page origin keep their query parameter
+ * names but not their values, since a GET form, a signed link or a reset link
+ * puts a secret there.
  *
  * All writes are best-effort — audit failures never cause command failures.
  */
@@ -134,6 +135,12 @@ export function redactCommandArgs(rawCmd: string, args: string[]): RedactedArgs 
     }
     case 'chain':
       return redactChain(args[0]);
+    case 'goto':
+    case 'newtab':
+      return {
+        args: args.map(a => (a.startsWith('--') ? a : redactUrl(a))),
+        secrets: args.flatMap(urlSecrets),
+      };
     default:
       return { args, secrets: [] };
   }
@@ -160,6 +167,18 @@ export function redactUrl(raw: string): string {
   url.hash = '';
   url.search = '';
   return query.length ? `${url.href}?${query.join('&')}` : url.href;
+}
+
+/** The parts of a URL that redactUrl drops, so an error echoing the URL is scrubbed of them too. */
+function urlSecrets(raw: string): string[] {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    const cut = raw.search(/[?#]/);
+    return cut === -1 ? [] : [raw.slice(cut + 1)];
+  }
+  return [url.username, url.password, url.hash.slice(1), ...url.searchParams.values()].filter(Boolean);
 }
 
 /**

@@ -9,8 +9,9 @@ import { handleMetaCommand } from '../src/meta-commands';
 // The audit log is plain JSONL in the state dir, so every value a
 // command types (fill, type, js, dialog-accept, cookie, header, storage set,
 // skill --arg, and the same inside tab-each and chain) must be redacted before
-// truncation and before the line is written. Navigation and click lines stay
-// readable. Error text is scrubbed of the same values.
+// truncation and before the line is written. Navigation URLs keep scheme, host,
+// path and query names; click lines stay readable. Error text is scrubbed of
+// the same values.
 
 let dir: string;
 let logPath: string;
@@ -142,9 +143,24 @@ describe('audit args redaction (on-disk line)', () => {
     expect(line().args).toBe('[REDACTED]');
   });
 
-  it('leaves navigation and click lines unchanged', () => {
+  it('keeps a navigation URL readable but drops its query values, userinfo and fragment', () => {
     write('goto', ['https://example.com/login?next=/home']);
-    expect(line().args).toBe('https://example.com/login?next=/home');
+    expect(line().args).toBe('https://example.com/login?next=[REDACTED]');
+    write('goto', ['https://user:pw-9f3k@example.com/reset?token=rst-77qq#frag-secret']);
+    expect(raw()).not.toMatch(/pw-9f3k|rst-77qq|frag-secret/);
+    expect(line().args).toBe('https://example.com/reset?token=[REDACTED]');
+    write('newtab', ['https://example.com/s?sig=abc-sig-123', '--json']);
+    expect(line().args).toBe('https://example.com/s?sig=[REDACTED] --json');
+    write('goto', ['https://example.com/a']);
+    expect(line().args).toBe('https://example.com/a');
+  });
+
+  it('scrubs a navigation error that echoes the URL', () => {
+    write('goto', ['https://example.com/reset?token=rst-77qq'], 'net::ERR_ABORTED at https://example.com/reset?token=rst-77qq');
+    expect(raw()).not.toContain('rst-77qq');
+  });
+
+  it('leaves click and select lines unchanged', () => {
     write('click', ['@e3']);
     expect(line().args).toBe('@e3');
     write('select', ['#country', 'United', 'States']);
