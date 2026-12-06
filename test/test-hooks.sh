@@ -798,6 +798,12 @@ assert_decision "new nested dir inside allowed"        "$FREEZE" "{\"tool_input\
 # The hook only runs on Edit/Write/NotebookEdit, so a payload with no path is a
 # schema it cannot check — deny rather than wave it through.
 assert_decision "payload with no path denied"   "$FREEZE" '{"tool_input":{"command":"ls"}}' deny
+if command -v sandbox-exec >/dev/null 2>&1 && [ -x /bin/bash ]; then
+  _pl=$(python3 -I -c 'import json,sys;print(json.dumps({"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: "+sys.argv[1]+"\n+x\n*** End Patch"},"cwd":"/"}))' "$FZ/out/new.txt")
+  _out=$(printf '%s' "$_pl" | sandbox-exec -p '(version 1)(allow default)(deny file-write* (require-not (literal "/dev/null")))' /bin/bash "$FREEZE" 2>/dev/null)
+  [ "$(envelope_verdict "$_out")" = deny ] && ok "apply_patch outside, no writable temp folder -> denied" \
+    || bad "apply_patch outside, no writable temp folder -> denied" deny "$_out"
+fi
 # Deny tier: unreadable input must block, the opposite of careful's ask.
 assert_decision "unparseable payload denied"    "$FREEZE" 'this is not json' deny
 assert_decision "empty stdin denied"            "$FREEZE" '' deny

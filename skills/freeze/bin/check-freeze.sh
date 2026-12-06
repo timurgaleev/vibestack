@@ -164,6 +164,13 @@ case "$FREEZE_DIR" in
     ;;
 esac
 
+# Older bash backs here-strings with a temp file; with no writable temp folder
+# (a sandbox) the path loop below would read nothing and allow.
+if ! { : <<< x; } 2>/dev/null; then
+  vibe_hook_decision deny "[freeze] Cannot check this edit here (no writable temp folder). Blocked (fail closed). Freeze boundary: $FREEZE_DIR"
+  _FREEZE_DECIDED=1; exit 0
+fi
+
 # Codex's apply_patch names its files in the patch text (tool_input.command),
 # in "*** Add File:", "*** Update File:", "*** Delete File:" and "*** Move to:"
 # headers. Each path goes back through this hook as a file_path, from the
