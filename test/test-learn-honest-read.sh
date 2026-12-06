@@ -106,6 +106,24 @@ echo "$out" | grep -q 'Forgot 2' && ok "--forget reports how many lines it remov
 out="$(cd "$TMP/w/projalpha" && "$BIN/vibe-learnings-log" --forget 'bad key!' pattern 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && ok "--forget rejects a malformed key" || no "--forget accepted a malformed key"
 
+# 6. A store with rows the search cannot parse says how many it skipped, so a
+#    corrupted store never reads as "No matching learnings." alone.
+printf '%s\n' '{"type":"pattern","key":"fine","insight":"kiwi","confidence":5}' 'glued{"type":' > "$STORE"
+out="$(cd "$TMP/w/projalpha" && "$BIN/vibe-learnings-search" --query nomatchterm 2>&1)"
+echo "$out" | grep -q 'skipped 1 unparseable' \
+  && ok "search reports skipped unparseable rows" || no "search hid an unparseable row: '$out'"
+
+# 7. --all lists every entry: prune and export must see the whole store.
+python3 -I -c 'import json
+for i in range(150): print(json.dumps({"type":"pattern","key":"k%d"%i,"insight":"i","confidence":5}))' > "$STORE"
+out="$(cd "$TMP/w/projalpha" && "$BIN/vibe-learnings-search" --all 2>&1)"; rc=$?
+n=$(printf '%s\n' "$out" | grep -c '\*\*k[0-9]*\*\*')
+[ "$rc" -eq 0 ] && [ "$n" -eq 150 ] && ok "--all prints all 150 entries" || no "--all: rc=$rc, $n entries"
+for mode in Prune Export; do
+  awk -v m="## $mode" '$0 == m {p=1; next} p && /^## /{exit} p' "$SKILL" | grep -q 'vibe-learnings-search" --all' \
+    && ok "$mode reads the store with --all" || no "$mode does not read with --all"
+done
+
 grep -q 'vibe-learnings-log" --forget' "$SKILL" \
   && ok "Prune removes through --forget, not a model-written rewrite" || no "Prune does not use --forget"
 grep -qi 'never infer approval' "$SKILL" && ok "Prune never infers approval for removal" || no "Prune lacks the approval rule"

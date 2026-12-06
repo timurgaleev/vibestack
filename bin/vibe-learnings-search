@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # vibe-learnings-search — search/list project learnings
 # Usage:
-#   vibe-learnings-search [--limit N] [--query TERMS] [--type TYPE] [--cross-project]
+#   vibe-learnings-search [--limit N | --all] [--query TERMS] [--type TYPE] [--cross-project]
+#
+# --all prints every entry, no limit (what /learn prune and export read).
 #
 # Ranking: an entry matches when ANY query term appears in its key, insight or
 # files; entries matching more distinct terms rank first, then higher effective
@@ -24,16 +26,18 @@ LIMIT=20
 QUERY=""
 FILTER_TYPE=""
 CROSS_PROJECT=0
+ALL=0
 
 usage_error() {
   echo "vibe-learnings-search: $1" >&2
-  echo "Usage: vibe-learnings-search [--limit N] [--query TERMS] [--type TYPE] [--cross-project]" >&2
+  echo "Usage: vibe-learnings-search [--limit N | --all] [--query TERMS] [--type TYPE] [--cross-project]" >&2
   exit 2
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --limit)         [ $# -ge 2 ] || usage_error "--limit needs a value"; LIMIT="$2"; shift 2 ;;
+    --all)           ALL=1; shift ;;
     --query)         [ $# -ge 2 ] || usage_error "--query needs a value"; QUERY="$2"; shift 2 ;;
     --type)          [ $# -ge 2 ] || usage_error "--type needs a value"; FILTER_TYPE="$2"; shift 2 ;;
     --cross-project) CROSS_PROJECT=1; shift ;;
@@ -45,6 +49,7 @@ case "$LIMIT" in
   ''|*[!0-9]*) usage_error "--limit must be a positive integer, got '$LIMIT'" ;;
 esac
 [ "$LIMIT" -gt 0 ] || usage_error "--limit must be a positive integer, got '$LIMIT'"
+[ "$ALL" -eq 0 ] || LIMIT=0
 
 # Derive SLUG
 eval "$(bash "$(dirname "$0")/vibe-slug" 2>/dev/null)" 2>/dev/null || SLUG="unknown"
@@ -74,13 +79,14 @@ from datetime import datetime, timezone
 learn_file = os.environ["VIBE_LS_FILE"]
 projects_dir = os.environ["VIBE_LS_PROJECTS"]
 slug = os.environ["VIBE_LS_SLUG"]
-limit = int(os.environ["VIBE_LS_LIMIT"])
+limit = int(os.environ["VIBE_LS_LIMIT"])  # 0 = --all
 terms = list(dict.fromkeys(os.environ["VIBE_LS_QUERY"].lower().split()))
 filter_type = os.environ["VIBE_LS_TYPE"].lower()
 cross = os.environ["VIBE_LS_CROSS"] == "1"
 
 DECAY_SOURCES = ("observed", "inferred")
 now = time.time()
+skipped = 0
 
 
 def epoch(ts):
@@ -120,6 +126,7 @@ def read_store(path, project, required=True):
     """A required store that cannot be read ends the search. A foreign store
     under --cross-project is optional: it is skipped with a warning, so one
     broken project never blanks this project's own results."""
+    global skipped
     rows = []
     try:
         with open(path, encoding="utf-8") as f:
@@ -130,6 +137,7 @@ def read_store(path, project, required=True):
                 try:
                     e = json.loads(line)
                 except json.JSONDecodeError:
+                    skipped += 1
                     continue
                 if isinstance(e, dict):
                     rows.append((project, e))
@@ -182,10 +190,13 @@ if terms:
 entries.sort(key=lambda r: (-hits[id(r)], -confidence(r[1]), -epoch(r[1].get("ts"))))
 
 total_matched = len(entries)
-entries = entries[:limit]
+if limit:
+    entries = entries[:limit]
+# A corrupted store must not read as an empty one.
+skip_note = f" (skipped {skipped} unparseable row(s))" if skipped else ""
 
 if not entries:
-    print("No matching learnings.")
+    print(f"No matching learnings.{skip_note}")
     sys.exit(0)
 
 # Group by type, groups in order of their best-ranked entry.
@@ -207,5 +218,5 @@ for gtype, items in groups.items():
 
 more = total_matched - len(entries)
 notice = f" -- {more} more matched, raise --limit to see them" if more > 0 else ""
-print(f"\n_Total: {len(entries)} learnings (project: {slug}){notice}_")
+print(f"\n_Total: {len(entries)} learnings (project: {slug}){notice}{skip_note}_")
 PYEOF
