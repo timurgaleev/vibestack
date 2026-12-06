@@ -107,6 +107,8 @@ assert_decision "global option before apply asks" "$CAREFUL" '{"tool_input":{"co
 assert_decision "apply --auto-approve asks"     "$CAREFUL" '{"tool_input":{"command":"terraform apply --auto-approve"}}' ask
 assert_decision "terraform apply passes"        "$CAREFUL" '{"tool_input":{"command":"terraform apply"}}' allow
 assert_decision "terraform plan -destroy passes" "$CAREFUL" '{"tool_input":{"command":"terraform plan -destroy"}}' allow
+assert_decision "a resource named plan is no dry run" "$CAREFUL" '{"tool_input":{"command":"docker volume rm plan"}}' ask
+assert_decision "a stack named plan is no dry run"    "$CAREFUL" '{"tool_input":{"command":"cdk destroy plan"}}' ask
 assert_decision "aws terminate-instances asks"  "$CAREFUL" '{"tool_input":{"command":"aws ec2 terminate-instances --instance-ids i-1"}}' ask
 assert_decision "aws rds delete-db-instance asks" "$CAREFUL" '{"tool_input":{"command":"aws rds delete-db-instance --db-instance-identifier prod"}}' ask
 assert_decision "aws s3 ls passes"              "$CAREFUL" '{"tool_input":{"command":"aws s3 ls"}}' allow

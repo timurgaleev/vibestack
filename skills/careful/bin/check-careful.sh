@@ -818,7 +818,9 @@ _RX_CLOUD="terraform[[:space:]]+(destroy|apply[[:space:]]+${_NS}-destroy)|pulumi
 # SAM stacks, Serverless services, KMS key deletion, batch image deletes,
 # recursive S3 moves and dropping RDS deletion protection.
 _RX_CLOUD_OWN="(^|[[:space:];&|(/])(eksctl[[:space:]]+${_NS}delete[[:space:]]|cdk[[:space:]]+${_NS}destroy([^[:alnum:]_-]|\$)|sam[[:space:]]+delete([^[:alnum:]_-]|\$)|(serverless|sls)[[:space:]]+remove([^[:alnum:]_-]|\$))|(^|[[:space:];&|(])aws[[:space:]]+${_NS}(s3[[:space:]]+mv[[:space:]]+${_NS}--recursive|kms[[:space:]]+schedule-key-deletion|[a-z0-9-]+[[:space:]]+batch-delete-[a-z0-9-]+|--no-deletion-protection)"
-_RX_CLOUD_DRY='--dryrun|--dry-run|(^|[[:space:]])plan([[:space:]]|$)'
+# plan counts only as the terraform/tofu subcommand: a resource named plan is
+# still deleted.
+_RX_CLOUD_DRY='--dryrun|--dry-run|(^|[[:space:]])(terraform|tofu)([[:space:]]+-[^[:space:]]+)*[[:space:]]+plan([[:space:]]|$)'
 
 _careful_find_tmpvars
 
