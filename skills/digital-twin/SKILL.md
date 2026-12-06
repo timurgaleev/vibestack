@@ -72,7 +72,7 @@ Read on demand (do not preload both):
 
 ## 5. Required Verification — Run the Suite Through `vibe-evidence`
 
-Stage the twins, contracts and tests first (`git add`): the tree hash covers tracked files only, so a READY over untracked tests proves nothing. Run the twin suite once through the evidence ledger, with the exact command as ONE single-quoted string (replace `<test command>` with `pytest tests/e2e`, `npm test`, `go test ./...`, etc.), and do not pipe the run line, or `$?` is the pipe's status:
+Stage every new file the suite runs first (`git add` the twins, contracts, tests and any new source they import): the tree hash covers tracked files only, so a READY over untracked files proves nothing. Run the twin suite once through the evidence ledger, with the exact command as ONE single-quoted string (replace `<test command>` with `pytest tests/e2e`, `npm test`, `go test ./...`, etc.). Pipe neither the run line nor the test command: the ledger keeps the status of a pipeline's last stage, so `pytest | tee log` records a pass for a failing suite. Keep a log with a plain `> file` redirect inside the command instead.
 
 ```bash
 _EV=${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-evidence
