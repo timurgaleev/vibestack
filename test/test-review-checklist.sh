@@ -502,6 +502,17 @@ section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'nearest other mod
 section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'never a count or category alone' \
   && ok "a count or category alone is not a reason" || no "a count or category alone still passes as the reason"
 
+echo "Codex filesystem boundary"
+# A repository whose own code lives in agents/ must still be reviewed: the
+# boundary names only the Codex manifest, agents/openai.yaml.
+for f in skills/codex/SKILL.md lib/snippets/outside-voice-body.md lib/snippets/adversarial-review.md \
+         skills/office-hours/SKILL.md skills/design-review/SKILL.md; do
+  gq -F ', or agents/.' "$SRC/$f" && no "$f still fences off the whole agents/ folder" \
+    || ok "$f fences off only agents/openai.yaml"
+done
+gq -F 'or any agents/openai.yaml' "$SRC/lib/snippets/adversarial-review.md" \
+  && ok "adversarial prompt names agents/openai.yaml in the boundary" || no "adversarial prompt boundary lacks agents/openai.yaml"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \

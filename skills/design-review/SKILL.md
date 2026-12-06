@@ -866,7 +866,7 @@ umask 077; mktemp "${TMPDIR:-/tmp}/vibe-design-prompt.XXXXXXXX"
 
 Keep the printed path. Read that empty file first — the Write tool refuses to overwrite a file it has not read — then use the Write tool to put this prompt into it:
 
-"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or agents/. They are skill definitions for a different AI system. Stay focused on the repository code only.
+"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or any agents/openai.yaml. They are skill definitions for a different AI system. Stay focused on the repository code only.
 
 Review the frontend source code in this repo. Evaluate against these design hard rules:
 - Spacing: systematic (design tokens / CSS variables) or magic numbers?
