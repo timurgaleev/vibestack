@@ -177,8 +177,14 @@ function rootTypography(): string {
     // whatever element it lives in. Markdown images render as <p><img> (no
     // figure), so a figure-scoped cap alone lets a 1900px screenshot run off
     // the page edge. .page-wide deliberately overrides to fill its landscape
-    // box — still bounded, never clipped.
-    `img { max-width: 100%; height: auto; }`,
+    // box — still bounded, never clipped. In print the height cap keeps a
+    // portrait image on one page, with room for a title above it, instead of
+    // pushing it to the next page and spilling a strip onto the one after;
+    // object-fit keeps its shape when a width directive fixes the width.
+    // data-vibestack-tall lifts the cap for long screenshots that would shrink
+    // past reading size.
+    `img { max-width: 100%; height: auto; object-fit: contain; }`,
+    `@media print { img { max-height: 6.5in; } img[data-vibestack-tall] { max-height: none; } }`,
     `body {`,
     `  font-family: ${SANS_STACK}, ${CJK_STACK}, ${EMOJI_FAMILIES}, sans-serif;`,
     `  font-size: 12pt;`,
@@ -405,6 +411,11 @@ function tableRules(): string {
     `table { width: 100%; border-collapse: collapse; margin: 12pt 0; font-size: 11pt; }`,
     `th, td { border-bottom: 0.5pt solid #ccc; padding: 5pt 8pt; text-align: left; vertical-align: top; }`,
     `th { font-weight: 700; border-bottom: 1pt solid #111; background: transparent; }`,
+    // A table breaks between rows, never inside one, and repeats its header
+    // row on each page it continues onto. Keeping a whole table together left
+    // page 1 nearly blank whenever the table was taller than the space left.
+    `thead { display: table-header-group; }`,
+    `tr { break-inside: avoid; page-break-inside: avoid; }`,
   ].join("\n");
 }
 
@@ -444,7 +455,7 @@ function watermarkRules(): string {
 }
 
 function breakAvoidRules(): string {
-  return `blockquote, pre, code, table, figure, li, .keep-together { break-inside: avoid; page-break-inside: avoid; }`;
+  return `blockquote, pre, code, figure, li, .keep-together { break-inside: avoid; page-break-inside: avoid; }`;
 }
 
 function escapeCssString(s: string): string {

@@ -342,6 +342,19 @@ describe("printCss", () => {
     expect(r.printCss).toContain("margin: 1in 0.5in 1in 0.5in");
   });
 
+  test("a long table breaks between rows and repeats its header row", () => {
+    const css = printCss();
+    expect(css).toContain("thead { display: table-header-group; }");
+    expect(css).toContain("tr { break-inside: avoid; page-break-inside: avoid; }");
+    const keepTogether = css.split("\n").find(l => l.includes(".keep-together"))!;
+    expect(keepTogether).not.toMatch(/(^|[ ,])table[ ,]/);
+  });
+
+  test("print caps image height at 6.5in unless marked data-vibestack-tall", () => {
+    const css = printCss();
+    expect(css).toContain("@media print { img { max-height: 6.5in; } img[data-vibestack-tall] { max-height: none; } }");
+  });
+
   test("emits letter page size by default", () => {
     const css = printCss();
     expect(css).toContain("size: letter");
@@ -410,7 +423,7 @@ describe("printCss", () => {
   // wide screenshots run off the page edge — the exact regression this pins.
   test("emits a global img max-width cap (zero truncation invariant)", () => {
     const css = printCss();
-    expect(css).toMatch(/(^|\n)img\s*\{\s*max-width:\s*100%;\s*height:\s*auto;\s*\}/);
+    expect(css).toMatch(/(^|\n)img\s*\{\s*max-width:\s*100%;[^}]*\bheight:\s*auto;[^}]*\}/);
   });
 
   test("typography floor: body 12pt, poster cover, readable TOC", () => {

@@ -227,7 +227,11 @@ A directive suffix on a markdown image tunes its placement:
 
 `width` takes `full`, a percentage, or an absolute dimension (`in`, `cm`, `mm`, `pt`, `px`).
 By default an image renders at its intrinsic size, capped at the content box and never
-upscaled.
+upscaled. In print it is also capped at 6.5in tall, so it stays on one page with room for a
+title. For a long screenshot that would shrink past reading size, use an HTML image with the
+opt-out attribute: `<img data-vibestack-tall src="shot.png" alt="...">`.
+
+A table taller than the space left breaks between rows and repeats its header row on each page.
 
 Wide, small-text images auto-promote to their own landscape page. The heuristic is deliberately
 conservative — aspect ratio at least 1.8, intrinsic width over roughly 2.5x the content box,
