@@ -18,9 +18,9 @@ Usage:
 `run` streams the command's output through untouched and exits with the
 command's own status, so it drops into a pipeline without changing behavior.
 Several arguments after `--` are executed as an argv. A single argument is a
-shell command line and runs through bash (or sh when bash is absent), so a
-skill can record the exact string it documents — `&&`, pipes and `cd` included
-— and later ask for that same string with `--expect-cmd`.
+shell command line and runs through bash with pipefail (or sh when bash is
+absent), so a pipeline fails when any stage fails. A skill can record the
+exact string it documents — `&&`, pipes and `cd` included — and later ask for that same string with `--expect-cmd`.
 
 `check` exits 0 when the most recent matching record PASSED (exit 0) at the
 given tree hash (default: the tree right now), 1 when it did not, so a gate can
@@ -282,8 +282,15 @@ def cmd_run(argv):
         print("vibe-evidence: the entry carries a high-confidence secret; refusing to record", file=sys.stderr)
         return 2
     # One argument is a command line, recorded verbatim so `--expect-cmd` can
-    # ask for exactly the string a skill documents.
-    argv = [shutil.which("bash") or "/bin/sh", "-c", rest[0]] if len(rest) == 1 else rest
+    # ask for exactly the string a skill documents. pipefail keeps
+    # `pytest | tee log` from recording the exit status of tee.
+    bash = shutil.which("bash")
+    if len(rest) > 1:
+        argv = rest
+    elif bash:
+        argv = [bash, "-o", "pipefail", "-c", rest[0]]
+    else:
+        argv = ["/bin/sh", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail\n" + rest[0]]
 
     # The tree is fingerprinted BEFORE the command runs. A command that writes
     # to the tree (a formatter, a codegen step) would otherwise be recorded
