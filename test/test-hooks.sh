@@ -570,6 +570,22 @@ ask	J=$(mktemp -d); rm -rf "$J../x"
 ask	J=$(mktemp -d); rm -rf "$J.d/"*
 ask	rm -rf /tmp/../Users/someone
 ask	rm -rf "$NEVER_SET/cache"
+ask	T=$(mktemp -d)/..; rm -rf "$T"
+ask	T="$(mktemp -d)/../.."; rm -rf $T
+ask	T="$(mktemp -d) $HOME/work"; rm -rf $T
+ask	T=$(mktemp -d; echo ~/work); rm -rf $T
+ask	T=$(mktemp -d 2>/dev/null || echo /tmp); rm -rf "$T"
+ask	T=$(mktemp -d); : ${T:=~/work}; rm -rf "$T"
+ask	T=$(mktemp -d); rm -rf "${T/tmp*/}"
+ask	T=$(mktemp -d); cd "${T%/*}" && rm -rf *
+ask	ln -s ~/work /tmp/l && rm -rf /tmp/l/
+ask	ln -sf ~/work /tmp/l; rm -rf /tmp/l/sub
+ask	find /tmp -name 'vibe-x.*' -exec rm -rf ~/work {} +
+ask	find /tmp -name 'vibe-x.*' -exec rm -rf {}/.. +
+ask	bash -c 'find . -name x -exec rm -rf ~/work \;'
+allow	_D=$(mktemp -d "${TMPDIR:-/tmp}/vibe-x.XXXXXX") || exit 1; trap 'rm -rf "$_D"' EXIT; ls "$_D"
+allow	T="$(mktemp -d "$(dirname "$R")/.stage.XXXXXX")"; rm -rf "$T"
+allow	find /tmp -name 'vibe-x.*' -mmin +60 -exec rm -rf {} +
 CASES
 echo "careful — the user's own TMPDIR is scratch, read before mktemp only when empty"
 TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
@@ -618,6 +634,8 @@ deny	diskutil eraseDisk APFS Blank disk2
 deny	rm -rf /data && dd if=/dev/zero of=/dev/sda
 deny	git push -f origin main
 deny	git push --force origin +HEAD:master
+deny	find /tmp -name vibe-x -exec rm -rf ~ \;
+deny	bash -c 'find . -name x -exec rm -rf ~ \;'
 CASES
 
 echo "careful — obfuscation and unreadable input"

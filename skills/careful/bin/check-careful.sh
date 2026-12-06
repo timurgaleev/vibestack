@@ -228,6 +228,12 @@ _RX_ROOT="^(/+|/+\*|${_RX_HOME}(/+|/+\*)?|/(usr|etc|var|home|opt|bin|sbin|lib|li
 _RX_DEV_NODE='^/dev/(sd|nvme|hd|vd|xvd|mmcblk|loop|disk|rdisk|md|dm-|nbd|sr|mapper/|sg[0-9]|zram[0-9]|ram[0-9]|mtd|ubi)'
 _RX_SYSDIR='^/(etc|usr|boot|bin|sbin|lib|lib32|lib64|root|opt|var/(lib|log|db|spool)|System|Library|private/etc)/'
 _CAREFUL_CWD="${PWD%/}"
+# A symlink the command itself makes (ln -s) does not exist yet when this hook
+# looks for links on a scratch path, so with one in the command no folder below
+# the scratch root counts as link-free.
+_MKLINK=0
+_RX_MKLINK="(^|[[:space:];&|(/])ln[[:space:]]+(${_NS}[[:space:]])?(-[A-Za-z]*s[A-Za-z]*|--symbolic)([[:space:]]|\$)"
+[[ $CMD_MEDIUM =~ $_RX_MKLINK ]] && _MKLINK=1
 # The user's own temp folder ($TMPDIR, /var/folders/.../T on macOS) is scratch
 # too, unless it is relative, holds glob or space characters, is a protected
 # folder, or is home or a folder above home.
@@ -259,19 +265,48 @@ _D=""
 _Q="[\"']"
 _careful_strip() { _S="${1#$_Q}"; _S="${_S#$_Q}"; _S="${_S%$_Q}"; _S="${_S%$_Q}"; }
 
+# The rest of a NAME=$(mktemp ...) assignment, from just after "mktemp", is the
+# substitution alone: mktemp is its only command (no ; & | or backtick at its
+# own level, nested $(...) in the template allowed), and the value ends at its
+# closing ) -- and the closing quote when Q is 1. Anything after that
+# ($(mktemp)/.., "$(mktemp) ~", $(mktemp || echo /tmp)) makes the value more
+# than a new folder.
+_careful_mktemp_only() {
+  local s="$1" q="$2" i c depth=1
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      '(') depth=$((depth + 1)) ;;
+      ')') depth=$((depth - 1))
+           if [ "$depth" -eq 0 ]; then
+             s="${s:i+1}"
+             if [ "$q" -eq 1 ]; then case "$s" in '"'*) s="${s#?}" ;; *) return 1 ;; esac; fi
+             case "$s" in ''|[[:space:]\;\&\|\)]*) return 0 ;; esac
+             return 1
+           fi ;;
+      ';'|'&'|'|'|"$_BT"|"$_NL") [ "$depth" -gt 1 ] || return 1 ;;
+    esac
+  done
+  return 1
+}
+
 # Variables assigned from mktemp (NAME=$(mktemp ...)), never read with a path
 # after them before that assignment ("$NAME/x" there means /x), never assigned
 # again after it, assigned before it only to empty (NAME=""), and never written
-# any other way (for NAME in, read NAME, unset NAME): anything else is not
-# known to hold scratch when the rm runs.
+# any other way (for NAME in, read NAME, unset NAME, ${NAME:=...}): anything
+# else is not known to hold scratch when the rm runs.
 _careful_find_tmpvars() {
   local s="$CMD_MEDIUM" re='(^|[[:space:];&|(])([A-Za-z_][A-Za-z0-9_]*)="?[$][(][[:space:]]*mktemp([^[:alnum:]_]|$)'
   case "$s" in *mktemp*) ;; *) return 0 ;; esac
-  local name m before after ra re0 ru rb
+  local name m before after ra re0 ru rb rd q
   while [[ $s =~ $re ]]; do
     name="${BASH_REMATCH[2]}"; m="${BASH_REMATCH[0]}"
     s="${s#*"$m"}"
     before="${CMD_MEDIUM%%"$m"*}"; after="${CMD_MEDIUM#*"$m"}"
+    case "$m" in *'="$('*) q=1 ;; *) q=0 ;; esac
+    _careful_mktemp_only "${m##*mktemp}$after" "$q" || continue
+    rd="[\$][{]${name}:?="
+    [[ $CMD_MEDIUM =~ $rd ]] && continue
     ra="(^|[[:space:];&|(])${name}[+]?="
     re0="(^|[[:space:];&|(])${name}=(\"\"|'')?([[:space:];&|)]|\$)"
     ru="[\$][{]?${name}[}]?[\"']?/"
@@ -284,6 +319,10 @@ _careful_find_tmpvars() {
   done
   return 0
 }
+# ${NAME/pat/rep} and other expansions whose brace does not close right after
+# the name (or a :? guard): _RX_VAR would read them as $NAME followed by a path.
+_RX_BRACE_OK='^[$][{][A-Za-z_][A-Za-z0-9_]*(:[?][^}]*)?[}]'
+_careful_badbrace() { case "$1" in '${'*) [[ $1 =~ $_RX_BRACE_OK ]] || return 0 ;; esac; return 1; }
 # "$T.suffix": a sibling file named after a mktemp result (never a path below it).
 _RX_TMP_SIB='^[$][{]?([A-Za-z_][A-Za-z0-9_]*)[}]?[.][A-Za-z0-9_-]+$'
 _careful_is_tmpvar() { case "$_TMPVARS" in *" $1 "*) return 0 ;; esac; return 1; }
@@ -372,6 +411,7 @@ _careful_tmp_ok() {
     esac
     [ -n "$seg" ] || continue
     cur="$cur/$seg"
+    [ "$_MKLINK" -eq 0 ] || return 1
     [ -L "$cur" ] && return 1
   done
   return 0
@@ -399,6 +439,7 @@ _careful_is_root() {
 _careful_rm_safe() {
   local t="$1" rest
   case "/$t/" in */../*) return 1 ;; esac
+  _careful_badbrace "$t" && return 1
   [[ $t =~ $_RX_TMP_SIB ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 0
   if [[ $t =~ $_RX_VAR ]]; then
     rest="${BASH_REMATCH[3]}"
@@ -440,6 +481,7 @@ _careful_outside() {
   case "/$t/" in */../*) return 0 ;; esac
   [[ $t =~ $_RX_PACK_STATE ]] && return 1
   [[ $t =~ $_RX_DEV_NODE ]] && return 0
+  _careful_badbrace "$t" && return 0
   case "$t" in /dev/*|/proc/*|/tmp|/tmp/|/var/tmp|/var/tmp/|/private/tmp|/private/tmp/) return 1 ;; esac
   [[ $t =~ $_RX_TMP_SIB ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}" && return 1
   if [[ $t =~ $_RX_VAR ]]; then
@@ -482,6 +524,7 @@ _careful_cd() {
     '') _D="${HOME:-}" ;;
     -*) _D="" ;;
     *)
+      _careful_badbrace "$t" && t='$'
       if [[ $t =~ $_RX_VAR ]] && _careful_is_tmpvar "${BASH_REMATCH[1]}"; then
         scr=1; _D=""
       else
@@ -568,8 +611,8 @@ _careful_rm() {
 # outside this session's folder. find -exec rm -r asks unless every start
 # path is scratch.
 _careful_del() {
-  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0 named=0 wide=0
-  local starts=()
+  local tool="$1" k="$2" t last="" del=0 dry=0 act=0 rrec=0 stop=0 lead=1 nf=0 named=0 wide=0 ne=0
+  local starts=() extra=()
   while [ "$k" -lt "$n" ]; do
     t="${T[$k]}"; k=$((k + 1))
     [ -n "$t" ] || continue
@@ -601,12 +644,18 @@ _careful_del() {
               case "${T[$k]}" in
                 rm|*/rm|'\rm')
                   act=1
+                  # rm's own words up to the + or ; that ends -exec: flags, the
+                  # found path {} (or a path below it), and any other target,
+                  # which rm deletes as written for every match.
                   for t in "${T[@]:$((k + 1))}"; do
                     case "$t" in
+                      '+'|'\'|'\;'|';') break ;;
+                      '') ;;
                       --recursive) rrec=1 ;;
                       --*) ;;
                       -*) case "${t#-}" in *[!a-zA-Z]*|'') ;; *[rR]*) rrec=1 ;; esac ;;
-                      *) break ;;
+                      '{}'|'{}'/[A-Za-z0-9_]*) case "/$t/" in */../*) extra[$ne]="$t"; ne=$((ne + 1)) ;; esac ;;
+                      *) extra[$ne]="$t"; ne=$((ne + 1)) ;;
                     esac
                   done ;;
               esac
@@ -624,6 +673,16 @@ _careful_del() {
       if [ "$del" -eq 1 ] && [ "$dry" -eq 0 ] && [ -n "$last" ] && _careful_outside "$last"; then _OUTSIDE=1; fi ;;
     find)
       [ "$act" -eq 1 ] || return 0
+      k=0
+      while [ "$k" -lt "$ne" ]; do
+        t="${extra[$k]}"; k=$((k + 1))
+        if [ "$rrec" -eq 1 ]; then
+          _careful_is_root "$t" && _HI_RM_ROOT=1
+          _careful_rm_safe "$t" || _RM_UNSAFE=1
+        elif _careful_outside "$t"; then
+          _OUTSIDE=1
+        fi
+      done
       [ "$nf" -gt 0 ] || { starts[0]="."; nf=1; }
       k=0
       while [ "$k" -lt "$nf" ]; do
@@ -826,6 +885,7 @@ while IFS=$'\t' read -r _SEP _ST; do
           fi ;;
         esac ;;
       git|*/git) _careful_git "$_i" ;;
+      find|*/find) [ "$_i" -eq "$_c" ] || _careful_del find "$((_i + 1))" ;;
     esac
     _i=$((_i + 1))
   done
