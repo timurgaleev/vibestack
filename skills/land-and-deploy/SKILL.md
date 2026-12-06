@@ -979,8 +979,9 @@ re-checks the head and CI immediately before the merge command.
 Enter only with the Step 3.5 approval for this exact `PR_HEAD`. Record the start
 timestamp for timing data, and which merge path is taken for the deploy report:
 `direct` for this run's merge, `auto` or `queue` when someone else's request merged it.
-This skill merges directly or not at all. It never arms auto-merge or joins a merge
-queue: a stopped run must leave nothing behind that can merge later.
+This skill merges directly or not at all. It never asks for auto-merge or a merge
+queue: a stopped run must leave nothing behind that can merge later, and the one race
+that can (`ARMED_BY_RUN`) is reported, never left silent.
 
 **Merge method.** The Deploy Configuration's `Merge method:` line (written by
 `/setup-deploy`) wins; without one, pick what the repo allows — squash first, because it
@@ -1051,6 +1052,7 @@ case "$PR_STATE" in
   OPEN)
     if [ "$CURRENT_HEAD" != "$PR_HEAD" ]; then ACTION=HEAD_CHANGED
     elif [ "$CURRENT_BASE" != "$BASE_BRANCH" ]; then ACTION=BASE_CHANGED
+    elif { [ "$AUTO_MERGE" = true ] || [ "$QUEUE" != none ]; } && [ "$MERGE_ATTEMPT" != none ] && [ "$WAITED" = false ]; then ACTION=ARMED_BY_RUN
     elif [ "$AUTO_MERGE" = true ] || [ "$QUEUE" != none ]; then ACTION=WAIT
     elif [ "$WAITED" = true ]; then ACTION=REMOVED
     elif [ "$MERGE_ATTEMPT" != none ]; then ACTION=STOP
@@ -1070,6 +1072,10 @@ Dispatch on `MERGE_ACTION`:
   GitHub's merge-queue settings); this run queues nothing.
 - `WAIT` — someone else armed auto-merge or queued the PR; this skill does neither. Go
   to §4a.
+- `ARMED_BY_RUN` — the base branch changed its rules after the readiness check, and
+  this run's merge command queued the PR or armed auto-merge instead of merging it.
+  **STOP**, and tell the user first and plainly: the PR can still merge on its own, so
+  they cancel auto-merge or remove it from the queue on GitHub unless they want that.
 - `MERGED` — go to §4a-postfail's `MERGED` branch (it applies after any attempt).
 - `HEAD_CHANGED` / `BASE_CHANGED` — the approval is void: **STOP** and rerun
   `/land-and-deploy` so Step 1 and the readiness gate cover the new head or destination.

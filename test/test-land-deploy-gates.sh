@@ -425,6 +425,11 @@ for SH in $SHELLS; do
   [ "$(QE=true rbk OPEN "$H" null null)" = "MERGE_ACTION QUEUE_REQUIRED" ] \
     && ok "[$SH] base merges through a queue -> QUEUE_REQUIRED before any attempt" || no "[$SH] merge queue not stopped"
   [ "$(rbk OPEN "$H" null null MERGE_ATTEMPT=direct)" = "MERGE_ACTION STOP" ] && ok "[$SH] no fallback after a direct attempt" || no "[$SH] direct fallback"
+  # the base switched to a queue between the readiness check and the merge: gh queued it
+  [ "$(QE=true rbk OPEN "$H" null '{"state":"QUEUED"}' MERGE_ATTEMPT=direct)" = "MERGE_ACTION ARMED_BY_RUN" ] \
+    && ok "[$SH] direct attempt that queued the PR -> ARMED_BY_RUN, not someone else's WAIT" || no "[$SH] own queue entry read as WAIT"
+  [ "$(rbk OPEN "$H" '{"enabledAt":"x"}' null MERGE_ATTEMPT=direct)" = "MERGE_ACTION ARMED_BY_RUN" ] \
+    && ok "[$SH] direct attempt that armed auto-merge -> ARMED_BY_RUN" || no "[$SH] own auto-merge read as WAIT"
   [ "$(rbk OPEN "$H" null null MERGE_ATTEMPT=auto)" = "MERGE_ACTION UNKNOWN" ] && ok "[$SH] there is no auto attempt -> UNKNOWN" || no "[$SH] auto attempt accepted"
   [ "$(rbk MERGED "$H" null null MERGE_ATTEMPT=direct)" = "MERGE_ACTION MERGED" ] && ok "[$SH] MERGED head -> MERGED" || no "[$SH] merged"
   [ "$(rbk OPEN 0123456789abcdef0123456789abcdef01234567 null null)" = "MERGE_ACTION HEAD_CHANGED" ] && ok "[$SH] moved head -> HEAD_CHANGED" || no "[$SH] readback head"
