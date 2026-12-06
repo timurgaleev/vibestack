@@ -222,7 +222,7 @@ resolves) or in some other layout.
 ### F3 — every skill uses `${CLAUDE_SKILL_DIR}` substitution
 
 All 63 name the token in the compaction re-anchor note at the top of their
-`SKILL.md`. Beyond that note, 35 reach files through it. Twenty-three of those
+`SKILL.md`. Beyond that note, 36 reach files through it. Twenty-four of those
 name it for a path in their own SKILL.md: `careful`, `freeze`, `guard`
 and `investigate` use it in `hooks:` commands; `address-pr-review`, `make-pdf`,
 `ship` and `telegram` use it in their bodies to reach their own `bin/` and a
@@ -231,7 +231,8 @@ sibling skill's sub-doc; `autoplan` and the plan reviews read sibling skills,
 TODOS format, and `unfreeze` the freeze skill's state script; `browse`,
 `design-html`, `pair-agent`, `setup-browser-cookies` and `skillify` use it to
 reach the browse runtime directly; `diagram` resolves its vendored offline
-renderer, `open-browser` its bundled extension, and `vibe` its skills index. The
+renderer, `digital-twin` its references, `open-browser` its bundled extension,
+and `vibe` its skills index. The
 other 12 — `benchmark`, `canary`, `connect-chrome`, `design-consultation`,
 `design-review`, `design-shotgun`, `devex-review`, `land-and-deploy`,
 `office-hours`, `qa`, `qa-only`, `scrape` — name no path through the token
