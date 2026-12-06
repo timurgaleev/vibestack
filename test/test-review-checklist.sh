@@ -520,6 +520,16 @@ printf '%s' "$PUSHP" | gq -E 'GH007.{0,250}user\.email.{0,120}noreply' \
 printf '%s' "$PUSHP" | gq -iE 'any other refusal.{0,200}quote' \
   && ok "another remote refusal is quoted, not read as a merge problem" || no "other remote refusals have no row"
 
+echo "Ship sibling files read at their step"
+# Blocks moved out of ship for headroom must still be read where they are used,
+# and an unreadable file stops the run instead of shipping without it.
+for pair in 'plan-verification.md|## Step 8.1:' 'test-bootstrap-setup.md|## Test Framework Bootstrap' 'pr-body-template.md|## Step 19:'; do
+  f="${pair%%|*}"; h="${pair#*|}"
+  if [ -s "$SRC/skills/ship/$f" ]; then ok "ship/$f exists"; else no "ship/$f is missing"; fi
+  step "$SHIP" "$h" | tr '\n' ' ' | gq -E "ship\}/$f.{0,200}If the file cannot be read, \*\*STOP\*\*" \
+    && ok "${h#\#\# } reads $f and stops if it cannot" || no "${h#\#\# } does not read $f fail-closed"
+done
+
 echo "Spec citations"
 SPEC="$SRC/skills/spec/SKILL.md"
 # Bare line numbers drift as the code moves; a spec cites path + symbol, and a

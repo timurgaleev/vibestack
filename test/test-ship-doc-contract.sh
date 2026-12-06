@@ -102,7 +102,9 @@ printf '%s' "$S10" | grep -q '"status"' && ok "triage JSON carries a status" || 
 printf '%s' "$S10" | grep -qF 'Review bot triage: UNAVAILABLE (' && ok "a failed fetch says UNAVAILABLE" || no "a failed fetch reads as zero comments"
 printf '%s' "$S10" | grep -qF 'Review bot triage: none' && ok "zero comments says none" || no "no green-path line for zero comments"
 printf '%s' "$S10" | grep -qi 'fixing commit SHA' && no "already-fixed replies still cite a fixing commit SHA" || ok "already-fixed replies cite the current diff"
-grep -qF 'Review bot triage:' "$SKILL" && sec '## Step 19: Create PR/MR' '## Step 19.5' | grep -qF 'Review bot triage:' \
+# Step 19 reads its body sections from the sibling template.
+PRT="$(dirname "$SRC")/pr-body-template.md"
+grep -qF 'Review bot triage:' "$SKILL" && grep -qF 'Review bot triage:' "$PRT" \
   && ok "PR body carries the triage line" || no "PR body has no triage line"
 
 echo "Step 19: PR lookup is honest"
@@ -149,7 +151,7 @@ grep -qF 'MISSING_COVERAGE' <<<"$PERSIST" && grep -qF 'Recommendation:' <<<"$PER
   || no "the adversarial record can log a MISSING_COVERAGE pass as complete"
 
 echo "Step 19: title and body"
-S19=$(sec '## Step 19: Create PR/MR' '## Step 19.5')
+S19=$(sec '## Step 19: Create PR/MR' '## Step 19.5'; cat "$PRT")
 printf '%s' "$S19" | grep -qF -- '--title "v$NEW_VERSION' && no "the PR title is still spliced into shell source" || ok "no title spliced into shell source"
 printf '%s' "$S19" | grep -qF -- '--title "$(cat "$TITLE_FILE")"' && ok "gh reads the title from a written file" || no "gh title not read from a file"
 printf '%s' "$S19" | grep -qF '## Blast radius' && ok "PR body has a Blast radius section" || no "no Blast radius section"
