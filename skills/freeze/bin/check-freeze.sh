@@ -99,6 +99,7 @@ _HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # NOTE: bash treats `.` on a MISSING file as fatal in non-interactive shells
 # (an if-guard cannot catch it) — the existence check must come first.
 _HOOK_HELPER="$_HOOK_DIR/../../careful/bin/hook-extract.sh"
+# shellcheck source=/dev/null  # resolved at run time, beside this script
 if [ ! -f "$_HOOK_HELPER" ] || ! . "$_HOOK_HELPER" 2>/dev/null; then
   printf '{"permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook helpers unavailable (broken install?) - blocked, fail closed. Reinstall vibestack or run /unfreeze.","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook helpers unavailable (broken install?) - blocked, fail closed. Reinstall vibestack or run /unfreeze."}}\n'
   _FREEZE_DECIDED=1
@@ -127,6 +128,7 @@ case "$(sed -n '2p' "$FREEZE_FILE")" in
 esac
 # A literal leading ~ in the state file never matches absolute tool paths
 # (tilde is not expanded from variables) — expand it here.
+# shellcheck disable=SC2088  # the literal ~ is what is matched
 case "$FREEZE_DIR" in
   "~/"*) FREEZE_DIR="$HOME/${FREEZE_DIR#\~/}" ;;
   "~") FREEZE_DIR="$HOME" ;;
@@ -235,6 +237,7 @@ case "$FILE_PATH" in
     _deny_path windows_path "the $PATH_FIELD '$FILE_PATH' is a Windows drive, UNC or backslash path, which this hook cannot place against the boundary." ;;
 esac
 # Same trap for ~: left unexpanded, "~/.zshrc" would be judged as <cwd>/~/.zshrc.
+# shellcheck disable=SC2088  # the literal ~ is what is matched
 case "$FILE_PATH" in
   "~") FILE_PATH="$HOME" ;;
   "~/"*) FILE_PATH="$HOME/${FILE_PATH#\~/}" ;;
