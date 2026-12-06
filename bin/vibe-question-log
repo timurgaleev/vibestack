@@ -196,4 +196,7 @@ print(json.dumps(entry, separators=(",", ":")))
 PYEOF
 )
 
-printf '%s\n' "$ENTRY" >> "$LOG_DIR/question-log.jsonl"
+# A store whose last line lost its newline would glue this record onto it.
+QLOG="$LOG_DIR/question-log.jsonl"
+if [ -s "$QLOG" ] && [ -n "$(tail -c1 "$QLOG")" ]; then echo >> "$QLOG"; fi
+printf '%s\n' "$ENTRY" >> "$QLOG"

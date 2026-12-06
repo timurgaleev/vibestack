@@ -4,6 +4,9 @@
 # Opt-in only: writes nothing unless `vibe-config get telemetry` is a non-empty,
 # non-"off" value. Local only — events go to $VIBESTACK_HOME/analytics/telemetry.jsonl.
 set -euo pipefail
+# bash 5.2+ writes a heredoc under 64 KiB into a pipe and can hang on a small macOS pipe;
+# compat 5.0 keeps the temp file (test/test-heredoc-compat.sh).
+[ "${BASH_VERSINFO[0]}" -lt 5 ] || BASH_COMPAT=50
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HOME_DIR="${VIBESTACK_HOME:-$HOME/.vibestack}"
@@ -29,6 +32,11 @@ import json, sys, datetime
 evt, skill, outcome, sid, path = sys.argv[1:6]
 rec = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
        "event_type": evt, "skill": skill, "outcome": outcome, "session_id": sid}
-with open(path, "a", encoding="utf-8") as f:
-    f.write(json.dumps({k: v for k, v in rec.items() if v != ""}) + "\n")
+with open(path, "a+b") as f:
+    # A store whose last line lost its newline would glue this record onto it.
+    if f.tell():
+        f.seek(-1, 2)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+    f.write((json.dumps({k: v for k, v in rec.items() if v != ""}) + "\n").encode("utf-8"))
 PY

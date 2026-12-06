@@ -285,8 +285,13 @@ def main() -> int:
 
     path = os.path.join(HOME, "projects", slug(), f"{br}-reviews.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(body, ensure_ascii=False) + "\n")
+    with open(path, "a+b") as f:
+        # A store whose last line lost its newline would glue this record onto it.
+        if f.tell():
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write((json.dumps(body, ensure_ascii=False) + "\n").encode("utf-8"))
     print(f"logged review: {body['skill']} status={body.get('status','?')}")
     return 0
 
