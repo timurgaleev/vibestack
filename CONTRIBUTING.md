@@ -22,9 +22,27 @@ cd vibestack
 ./install
 ```
 
-No other dependencies. vibestack requires only Bash and at least one
-[Agent Skills standard](https://agentskills.io/specification) host —
-Claude Code, Cursor, Kiro, Codex CLI, or Copilot CLI. The install asks per target.
+Prerequisites:
+
+- **bash 4+** — `./install` refuses older versions. macOS ships 3.2: `brew install bash`.
+- **python3** — the state helpers in `bin/` and several tests use it.
+- At least one [Agent Skills standard](https://agentskills.io/specification)
+  host — Claude Code, Cursor, Kiro, Codex CLI, or Copilot CLI. The install asks
+  per target.
+
+To work on the pack itself you also need:
+
+- **bun** (1.3.3+) — the browse daemon, make-pdf and the compliance runner;
+  run `bun install` once.
+- **ripgrep** — `test/test-review-checklist.sh` runs the review skill's `rg` probes.
+- **Playwright Chromium** for the browse tests — `bunx playwright install chromium`.
+- **shellcheck** and **actionlint** for the static checks CI runs.
+
+Run every suite with one command (it lists the suites that failed and exits non-zero):
+
+```bash
+bun run test        # or: bash scripts/run-tests.sh [test/test-<name>.sh ...]
+```
 
 ## Adding a skill
 
@@ -185,7 +203,9 @@ git commit -m "feat: add /my-skill — <one sentence description>"
 - If you change hook logic, run `bash test/test-hooks.sh` before committing — it asserts the
   decision wire format and both fail-closed polarities, not just the verdict.
 - CI runs every suite in `test/` on Linux and macOS for each PR. Run the one you touched
-  locally first; `docs/internals.md` lists what each suite covers.
+  locally first, then `bun run test` for all of them; `docs/internals.md` lists what
+  each suite covers. A new `test/test-*.sh` goes into the matrix in
+  `.github/workflows/tests.yml` in the same change — `test/test-ci-matrix.sh` fails otherwise.
 - If you change the `name:` field, re-run `./install` — the directory name must match.
 
 ## Skill quality bar

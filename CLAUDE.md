@@ -105,6 +105,16 @@ Each rule has a suite that fails the build; the suite holds the detail.
   `lib/*.sh` and `skills/*/bin/` carries `-I`, so a `json.py` in the user's
   working directory is never imported, and values reach Python through argv,
   never spliced into its source. (`test/test-python-isolation.sh`)
+- **Every suite is in the CI matrix.** A new `test/test-*.sh` is added to
+  `.github/workflows/tests.yml` in the same change. (`test/test-ci-matrix.sh`)
+
+## Health Stack
+
+What `/health` runs on this repo. `bun run test` is the same runner.
+
+- lint: actionlint
+- test: bash scripts/run-tests.sh
+- shell: shellcheck -S warning lib/*.sh skills/*/bin/*.sh scripts/*.sh install uninstall $(grep -lE '^#!.*bash' bin/*)
 
 ## Hook scripts
 
