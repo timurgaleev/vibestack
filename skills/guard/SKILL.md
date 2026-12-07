@@ -62,7 +62,7 @@ This is `/careful` + `/freeze` in a single command.
 **Dependency note:** This skill references hook scripts from the sibling `/careful` and `/freeze` skill directories. Both must be installed (they are installed together by the vibestack install script).
 
 **Where this is enforced.** Both protections run as Claude Code `PreToolUse`
-hooks. Cursor, Kiro and Codex install the same skill, but the hooks are not
+hooks. Cursor and Kiro install the same skill, but the hooks are not
 guaranteed to run there; outside Claude Code `/guard` is instruction-only. On
 those hosts, tell the user guard mode is advisory: you will confirm before a
 destructive command and keep your own edits inside the boundary, but nothing
@@ -74,6 +74,12 @@ Copilot CLI is the exception. When the configuration payload is installed
 both halves: the destructive-command and gate-file check is always on, in every
 session, and the edit boundary blocks while a freeze directory is set. Without
 the configuration payload it is instruction-only there as well.
+
+Codex CLI runs both halves too, from `~/.codex/hooks.json` (configuration
+payload, skills under `~/.agents/skills`): the destructive-command check on every
+Bash command, and the boundary on every `apply_patch`. Codex hooks cannot ask, so
+a command the check would ask about is blocked there with a reason telling you to
+stop and ask the user, who can run it themselves with `!` in Codex.
 
 ## Setup
 
@@ -95,7 +101,7 @@ other writer finishes; never write or delete the state file directly.
 
 Tell the user:
 - "**Guard mode active.** Two protections are now running:"
-- "1. **Destructive command guard** — Bash and PowerShell: rm -rf, Remove-Item -Recurse, DROP TABLE, force-push, etc. warn before executing (you can override); catastrophic shapes (recursive delete of `/` or `~`, force-push to the default branch) are blocked outright; an Edit or Write to a gate file (lint, type-check, CI or migration config) also warns"
+- "1. **Destructive command guard** — Bash and PowerShell: rm -rf, Remove-Item -Recurse, DROP TABLE, force-push, etc. warn before executing (you can override); catastrophic shapes (recursive delete of `/`, `~`, a system folder or a personal data folder like `~/.ssh`, force-push to the default branch, a raw write or wipe of a whole disk) are blocked outright, in any command shape; an Edit or Write to a gate file (lint, type-check, CI or migration config) also warns"
 - "2. **Edit boundary** — Edit, Write and NotebookEdit restricted to `<FREEZE_DIR>/`. Edits outside this directory are blocked."
 - "The edit boundary is saved in `~/.vibestack/freeze-dir.txt` and outlives this session: any later session that loads the freeze hook (`/freeze`, `/guard`, `/investigate`) enforces it again. To remove it, run `/unfreeze`. Ending the session turns off the destructive command guard only."
 

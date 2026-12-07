@@ -107,6 +107,8 @@ assert_decision "global option before apply asks" "$CAREFUL" '{"tool_input":{"co
 assert_decision "apply --auto-approve asks"     "$CAREFUL" '{"tool_input":{"command":"terraform apply --auto-approve"}}' ask
 assert_decision "terraform apply passes"        "$CAREFUL" '{"tool_input":{"command":"terraform apply"}}' allow
 assert_decision "terraform plan -destroy passes" "$CAREFUL" '{"tool_input":{"command":"terraform plan -destroy"}}' allow
+assert_decision "a resource named plan is no dry run" "$CAREFUL" '{"tool_input":{"command":"docker volume rm plan"}}' ask
+assert_decision "a stack named plan is no dry run"    "$CAREFUL" '{"tool_input":{"command":"cdk destroy plan"}}' ask
 assert_decision "aws terminate-instances asks"  "$CAREFUL" '{"tool_input":{"command":"aws ec2 terminate-instances --instance-ids i-1"}}' ask
 assert_decision "aws rds delete-db-instance asks" "$CAREFUL" '{"tool_input":{"command":"aws rds delete-db-instance --db-instance-identifier prod"}}' ask
 assert_decision "aws s3 ls passes"              "$CAREFUL" '{"tool_input":{"command":"aws s3 ls"}}' allow
@@ -392,17 +394,18 @@ rm -f "$VIBESTACK_HOME/careful-patterns.txt"
 echo "careful — escaped-quote extractor (the bypass)"
 # grep -o '"command":"[^"]*"' truncates at the first escaped quote, so each of
 # these reached the pattern checks as a harmless prefix and returned {}.
-assert_decision "quoted arg then rm -rf /"      "$CAREFUL" '{"tool_input":{"command":"git commit -m \"wip\" && rm -rf /"}}' ask
-assert_decision "bash -c \"rm -rf /\""          "$CAREFUL" '{"tool_input":{"command":"bash -c \"rm -rf /\""}}' ask
-assert_decision "echo then rm -rf ~"            "$CAREFUL" '{"tool_input":{"command":"echo \"x\"; rm -rf ~"}}' ask
+assert_decision "quoted arg then rm -rf /"      "$CAREFUL" '{"tool_input":{"command":"git commit -m \"wip\" && rm -rf /"}}' deny
+assert_decision "bash -c \"rm -rf /\""          "$CAREFUL" '{"tool_input":{"command":"bash -c \"rm -rf /\""}}' deny
+assert_decision "echo then rm -rf ~"            "$CAREFUL" '{"tool_input":{"command":"echo \"x\"; rm -rf ~"}}' deny
 
 echo "careful — deny tier"
 assert_decision "rm -rf / denied"               "$CAREFUL" '{"tool_input":{"command":"rm -rf /"}}' deny
 assert_decision "rm -rf ~ denied"               "$CAREFUL" '{"tool_input":{"command":"rm -rf ~"}}' deny
 assert_decision "sudo rm -rf / denied"          "$CAREFUL" '{"tool_input":{"command":"sudo rm -rf /"}}' deny
 assert_decision "quoted rm -rf \"/\" denied"    "$CAREFUL" '{"tool_input":{"command":"rm -rf \"/\""}}' deny
-# Compound commands are not eligible for the deny tier — they fall back to ask.
-assert_decision "compound rm falls back to ask" "$CAREFUL" '{"tool_input":{"command":"cd /tmp && rm -rf /"}}' ask
+# Each statement of a compound command is read on its own, so the deny tier
+# reaches a root delete wherever it sits.
+assert_decision "compound rm -rf / denied"      "$CAREFUL" '{"tool_input":{"command":"cd /tmp && rm -rf /"}}' deny
 
 echo "careful — force-push destinations, standing on the default branch"
 # The deny needs the current branch to BE the default, so build a throwaway repo
@@ -456,6 +459,186 @@ assert_decision_in "$FORCE_REPO" "git -C other push --force reads other's branch
 echo "careful — the home directory written out in full"
 assert_decision "rm -rf \$HOME denied"          "$CAREFUL" "{\"tool_input\":{\"command\":\"rm -rf $HOME\"}}" deny
 assert_decision "someone else's home only asks" "$CAREFUL" '{"tool_input":{"command":"rm -rf /Users/not-the-current-user"}}' ask
+
+echo "careful — scratch, caches and build output delete without asking"
+careful_rows "$TMPHOME" <<'CASES'
+allow	rm -rf /tmp/build-123
+allow	rm -rf /tmp/vibe-test-abc /tmp/out.json
+allow	cd /tmp && rm -rf repro
+allow	T=$(mktemp -d) && cd "$T" && git clone -q https://example.com/y.git && rm -rf "$T"
+allow	rm -rf /var/tmp/cache-1
+allow	D=/tmp/scratch; rm -rf $D && mkdir -p $D
+allow	rm -rf ~/.cache/pip
+allow	rm -rf .pytest_cache .mypy_cache htmlcov build/ dist/ *.egg-info
+allow	rm -rf /tmp/x 2>/dev/null; mkdir -p /tmp/x
+allow	TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT; ls
+allow	ERR=""; ERR=$(mktemp); trap 'rm -f "$ERR"' EXIT; ls
+allow	J=$(mktemp -t tasks.XXXXXX); sort "$J" > "$J.sorted"; rm -f "$J.sorted" "$J"
+allow	cd app && rm -rf node_modules
+allow	python3 -m pytest -q; rm -rf /tmp/pytest-of-user
+allow	cd /tmp/x && make 2>&1 | tee log && rm -rf repro
+allow	rm -f ./tmp.log
+allow	rm /tmp/x.log
+allow	rm -f "${OUT:?}"
+allow	find . -name '*.pyc' -delete
+allow	find /tmp -name 'x*' -delete
+allow	git commit -m "rm -rf ~/"
+allow	git push origin feature && tail -f log
+allow	git push --force --dry-run origin main
+allow	echo "DROP TABLE users" > notes.md
+allow	grep -rn "DROP TABLE" tests/
+CASES
+
+echo "careful — deletes that still ask"
+careful_rows "$TMPHOME" <<'CASES'
+ask	rm -rf /tmp
+ask	rm -rf /tmp/*
+ask	rm -rf "$UNSET/"
+ask	rm -rf $TMPDIR/x
+ask	cd /tmp && rm -rf *
+ask	rm -rf /tmp/x ~/work
+ask	rm -rf src
+ask	(cd /tmp/build && make) && rm -rf src
+ask	x=$(cd /tmp && pwd); rm -rf src
+ask	cd /tmp/nope; rm -rf src
+ask	cd /tmp/x || rm -rf src
+ask	D=/tmp/x; D=src; rm -rf "$D"
+ask	T=$(mktemp -d); rm -rf "$T/"
+ask	find /var/log -name '*.gz' -delete
+ask	find . -name node_modules -prune -exec rm -rf {} +
+ask	shred -u ~/.ssh/id_rsa
+ask	unlink /etc/hosts
+ask	rm -f /etc/hosts.bak
+ask	rm -f "$OUT"
+ask	git push -f origin feature && tail -f log
+ask	psql -c "DROP TABLE users"
+CASES
+
+echo "careful — no writable temp folder (a sandbox) fails closed"
+if command -v sandbox-exec >/dev/null 2>&1 && [ -x /bin/bash ]; then
+  _out=$(printf '%s' '{"tool_input":{"command":"rm -rf /tmp/foo; rm -rf /"}}' \
+    | sandbox-exec -p '(version 1)(allow default)(deny file-write* (require-not (literal "/dev/null")))' /bin/bash "$CAREFUL" 2>/dev/null)
+  case "$(envelope_verdict "$_out")" in
+    ask|deny) ok "here-strings unavailable -> not allowed" ;;
+    *) bad "here-strings unavailable -> not allowed" "ask or deny" "$_out" ;;
+  esac
+else
+  echo "  skip (no sandbox-exec)"
+fi
+
+echo "careful — the pack's own cleanup shapes pass (Codex blocks every ask)"
+TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
+allow	P="$(mktemp -d)" || exit 1; trap 'rm -rf "$P"' EXIT; echo "P: $P"
+allow	P="$(mktemp -d)" || exit 1; trap 'echo bye; rm -rf "$P"' EXIT INT TERM
+ask	P="$(mktemp -d)" || exit 1; trap 'echo bye; rm -rf "$P"' ~/work
+ask	P="$(mktemp -d)"; rm -rf "$P"'x' ~/work
+allow	find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'iac-review.??????' -mmin +60 -exec rm -rf {} + 2>/dev/null
+allow	find /tmp -maxdepth 1 -name 'vibe-x.*' -exec rm -rf {} +
+allow	P="$(mktemp -d)" || exit 1; WT="$P/base"; trap 'git worktree remove --force "$WT" >/dev/null 2>&1; rm -rf "$P"' EXIT
+allow	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/.update-check-stamp" "${VIBESTACK_HOME:-$HOME/.vibestack}/update-snoozed"
+allow	_VH="${VIBESTACK_HOME:-$HOME/.vibestack}"; rm -f "$_VH/gc-entry.txt"
+allow	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/projects/$SLUG/"*-$BRANCH-ceo-handoff-*.md 2>/dev/null || true
+allow	R=$(git rev-parse --show-toplevel); F="$R/.vibestack/tmp/focus.md"; T="$F.resp"; rm -f "$T" "$F"
+ask	find /tmp -name '*' -exec rm -rf {} +
+ask	find /tmp -name 'vibe-x.*' -o -name '*' -exec rm -rf {} +
+ask	find /tmp ! -name 'vibe-x.*' -exec rm -rf {} +
+ask	find /tmp -name 'vibe-x.*' -o -path '*' -exec rm -rf {} +
+ask	find "$TMPDIR" -name '*.log' -exec rm -rf {} +
+deny	find ~ -maxdepth 1 -name 'iac-review.*' -exec rm -rf {} +
+ask	P="$(mktemp -d)"; read P; rm -rf "$P"
+allow	P="$(mktemp -d)" || exit 1; WT="$P/base"; trap 'git worktree remove --force "$WT"' EXIT; git worktree add --detach "$WT" main
+ask	P="$(mktemp -d)" || exit 1; WT="$P/base"; git worktree remove --force "$WT"; git worktree remove --force ../other
+ask	WT="$P/base"; git worktree remove --force "$WT"
+ask	P="$(mktemp -d)"; WT="$P/../x"; git worktree remove --force "$WT"
+ask	git worktree remove --force ../other
+ask	rm -rf "${VIBESTACK_HOME:-$HOME/.vibestack}/projects"
+ask	rm -f "${VIBESTACK_HOME:-$HOME/.vibestack}/../.ssh/id_rsa"
+ask	R=$(pwd); F="$R/.vibestack/tmp/../../src/main.c"; rm -f "$F"
+ask	F="$R/src/main.c"; rm -f "$F"
+ask	cd ~/Documents && rm -f notes.txt
+ask	cd /srv/app; rm -f config.yml
+allow	cd sub && rm -f notes.txt
+allow	cd /var/folders/zz/abc/T/x && rm -f notes.txt
+CASES
+
+echo "careful — the scratch exemption cannot be talked into a real delete"
+careful_rows "$TMPHOME" <<'CASES'
+ask	D=$(mktemp -d); D=$HOME/work; rm -rf "$D"
+ask	D=$(mktemp -d); for D in ~/work; do rm -rf "$D"; done
+ask	rm -rf "$D/x"; D=$(mktemp -d)
+ask	D=$(mktemp -d); D=""; rm -rf "$D/x"
+ask	D=~/work; D=""; D=$(mktemp -d); rm -rf "$D"
+ask	J=$(mktemp -d); rm -rf "$J../x"
+ask	J=$(mktemp -d); rm -rf "$J.d/"*
+ask	rm -rf /tmp/../Users/someone
+ask	rm -rf "$NEVER_SET/cache"
+ask	T=$(mktemp -d)/..; rm -rf "$T"
+ask	T="$(mktemp -d)/../.."; rm -rf $T
+ask	T="$(mktemp -d) $HOME/work"; rm -rf $T
+ask	T=$(mktemp -d; echo ~/work); rm -rf $T
+ask	T=$(mktemp -d 2>/dev/null || echo /tmp); rm -rf "$T"
+ask	T=$(mktemp -d); : ${T:=~/work}; rm -rf "$T"
+ask	T=$(mktemp -d); rm -rf "${T/tmp*/}"
+ask	T=$(mktemp -d); cd "${T%/*}" && rm -rf *
+ask	ln -s ~/work /tmp/l && rm -rf /tmp/l/
+ask	ln -sf ~/work /tmp/l; rm -rf /tmp/l/sub
+ask	find /tmp -name 'vibe-x.*' -exec rm -rf ~/work {} +
+ask	find /tmp -name 'vibe-x.*' -exec rm -rf {}/.. +
+ask	bash -c 'find . -name x -exec rm -rf ~/work \;'
+allow	_D=$(mktemp -d "${TMPDIR:-/tmp}/vibe-x.XXXXXX") || exit 1; trap 'rm -rf "$_D"' EXIT; ls "$_D"
+allow	T="$(mktemp -d "$(dirname "$R")/.stage.XXXXXX")"; rm -rf "$T"
+allow	find /tmp -name 'vibe-x.*' -mmin +60 -exec rm -rf {} +
+CASES
+echo "careful — the user's own TMPDIR is scratch, read before mktemp only when empty"
+TMPDIR=/var/folders/zz/abc/T careful_rows "$TMPHOME" <<'CASES'
+allow	rm -rf /var/folders/zz/abc/T/vibe-claude.Ab12Cd
+allow	D='/var/folders/zz/abc/T/vibe-claude.Ab12Cd'; trap 'rm -rf "$D"' EXIT; ls
+allow	cd /var/folders/zz/abc/T/x && rm -rf repro
+allow	E=""; trap 'rm -f "$E"' EXIT; E=$(mktemp); ls
+ask	rm -rf /var/folders/zz/abc/T
+ask	rm -rf /var/folders/zz/abc/T/*
+ask	rm -rf /var/folders/zz/abc/T/../../x
+ask	rm -rf /var/folders/zz/abc/Tother/x
+ask	trap 'rm -rf "$D/"*' EXIT; D=$(mktemp -d)
+CASES
+TMPDIR=/Users careful_rows "$TMPHOME" <<'CASES'
+ask	rm -rf /Users/someone/x
+CASES
+SYMDIR=$(mktemp -d /tmp/careful-sym.XXXXXX)
+mkdir -p "$TMPHOME/outside/sub"
+ln -s "$TMPHOME/outside" "$SYMDIR/link"
+_sym_payload() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
+assert_decision_in "$TMPHOME" "rm -rf through a symlinked /tmp folder asks" "$(_sym_payload "rm -rf $SYMDIR/link/sub")" ask
+assert_decision_in "$TMPHOME" "rm -rf of a /tmp symlink with a trailing slash asks" "$(_sym_payload "rm -rf $SYMDIR/link/")" ask
+assert_decision_in "$TMPHOME" "rm -rf of the /tmp symlink itself passes" "$(_sym_payload "rm -rf $SYMDIR/link")" allow
+rm -rf "$SYMDIR"
+
+echo "careful — deny tier in any command shape"
+careful_rows "$TMPHOME" <<'CASES'
+deny	rm -rf tests/ patches/ plan/ ~/
+deny	rm -rf ~/.config ~/.aws
+deny	rm -rf /etc
+deny	rm -rf ~/.ssh
+deny	/bin/rm -rf ~/Desktop/*
+deny	bash -c 'rm -rf ~/'
+deny	sudo rm -rf /usr
+deny	\rm -rf ~
+deny	echo ok; rm -rf $HOME
+deny	rm -rf / --no-preserve-root
+deny	rm -rf node_modules || rm -rf /
+deny	rm / -rf --no-preserve-root
+deny	sudo rm ~ -r
+deny	sudo -u root rm -rf /
+deny	dd if=/dev/zero of=/dev/sda bs=1M
+deny	sudo mkfs.ext4 /dev/sdb1
+deny	wipefs -a /dev/sdb
+deny	diskutil eraseDisk APFS Blank disk2
+deny	rm -rf /data && dd if=/dev/zero of=/dev/sda
+deny	git push -f origin main
+deny	git push --force origin +HEAD:master
+deny	find /tmp -name vibe-x -exec rm -rf ~ \;
+deny	bash -c 'find . -name x -exec rm -rf ~ \;'
+CASES
 
 echo "careful — obfuscation and unreadable input"
 assert_decision "IFS word-splitting asks"       "$CAREFUL" '{"tool_input":{"command":"rm${IFS}-rf${IFS}/"}}' ask
@@ -514,7 +697,7 @@ ask	PowerShell	iex "something"
 ask	PowerShell	. ([scriptblock]::Create("Remove-Item x -Recurse"))
 ask	PowerShell	Invoke-Command { Remove-Item x -Recurse }
 ask	PowerShell	Start-Process cmd -ArgumentList "/c rd /s /q C:\x"
-ask	PowerShell	git push --force origin main
+deny	PowerShell	git push --force origin main
 ask	PowerShell	git reset --hard HEAD~3
 ask	PowerShell	Remove-Item x –Recurse
 ask	PowerShell	del /s /q C:\x
@@ -642,6 +825,12 @@ assert_decision "new nested dir inside allowed"        "$FREEZE" "{\"tool_input\
 # The hook only runs on Edit/Write/NotebookEdit, so a payload with no path is a
 # schema it cannot check — deny rather than wave it through.
 assert_decision "payload with no path denied"   "$FREEZE" '{"tool_input":{"command":"ls"}}' deny
+if command -v sandbox-exec >/dev/null 2>&1 && [ -x /bin/bash ]; then
+  _pl=$(python3 -I -c 'import json,sys;print(json.dumps({"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: "+sys.argv[1]+"\n+x\n*** End Patch"},"cwd":"/"}))' "$FZ/out/new.txt")
+  _out=$(printf '%s' "$_pl" | sandbox-exec -p '(version 1)(allow default)(deny file-write* (require-not (literal "/dev/null")))' /bin/bash "$FREEZE" 2>/dev/null)
+  [ "$(envelope_verdict "$_out")" = deny ] && ok "apply_patch outside, no writable temp folder -> denied" \
+    || bad "apply_patch outside, no writable temp folder -> denied" deny "$_out"
+fi
 # Deny tier: unreadable input must block, the opposite of careful's ask.
 assert_decision "unparseable payload denied"    "$FREEZE" 'this is not json' deny
 assert_decision "empty stdin denied"            "$FREEZE" '' deny
@@ -983,6 +1172,94 @@ _out=$(run_copilot_hook "$_careful_cmd" "$_rm" "$CP_HOME/alt"); _rc=$?
 mv "$CP_HOME/.copilot/skills" "$CP_HOME/alt/skills"
 _v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm" "$CP_HOME/alt")")
 [ "$_v" = ask ] && ok "careful hook asks via \$COPILOT_HOME/skills" || bad "careful hook asks via \$COPILOT_HOME/skills" "ask" "$_v"
+
+echo "codex — user hook file"
+# Codex reads ~/.codex/hooks.json. It has no "ask", and it marks any output with
+# a key it does not know (the flat Copilot copy included) as a failed hook and
+# runs the tool, so its envelope is the nested deny alone.
+CODEX_HOOKS="$ROOT/config/codex/hooks.json"
+codex_verdict() {
+  printf '%s' "$1" | python3 -I -c 'import sys,json
+s = sys.stdin.read().strip()
+if s in ("", "{}"):
+    print("allowed"); sys.exit()
+try:
+    d = json.loads(s)
+except Exception:
+    print("not one parseable JSON object"); sys.exit()
+if set(d) != {"hookSpecificOutput"}:
+    print("top-level keys besides hookSpecificOutput (Codex fails open on them)"); sys.exit()
+h = d["hookSpecificOutput"]
+if set(h) != {"hookEventName", "permissionDecision", "permissionDecisionReason"} or h["hookEventName"] != "PreToolUse":
+    print("hookSpecificOutput is not the PreToolUse decision shape"); sys.exit()
+if not isinstance(h["permissionDecisionReason"], str) or not h["permissionDecisionReason"]:
+    print("empty reason"); sys.exit()
+print(h["permissionDecision"] + (" asks-user" if "stop and ask the user" in h["permissionDecisionReason"] else ""))'
+}
+_cx_cmd() {  # _cx_cmd MATCHER — the command registered for that matcher
+  python3 -I -c 'import json,sys
+for g in json.load(open(sys.argv[1]))["hooks"].get("PreToolUse", []):
+    if g.get("matcher") == sys.argv[2]:
+        h = g["hooks"][0]
+        if h.get("type") == "command" and isinstance(h.get("timeout"), int):
+            print(h["command"])' "$CODEX_HOOKS" "$1" 2>/dev/null
+}
+_cx_careful_cmd=$(_cx_cmd Bash)
+_cx_freeze_cmd=$(_cx_cmd apply_patch)
+CX_HOME="$TMPHOME/codex-home"
+CX_CWD="$TMPHOME/codex-cwd"
+mkdir -p "$CX_HOME/state" "$CX_CWD"
+CX_CWD=$(cd "$CX_CWD" && pwd -P)
+run_codex_hook() {  # run_codex_hook CMD PAYLOAD — the way Codex runs it: sh -c from the session cwd
+  (cd "$CX_CWD" && printf '%s' "$2" | env -i PATH="$PATH" HOME="$CX_HOME" VIBESTACK_HOME="$CX_HOME/state" sh -c "$1" 2>/dev/null)
+}
+cx_bash() { python3 -I -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$CX_CWD"; }
+cx_patch() { python3 -I -c 'import json,sys;print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"apply_patch","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "${2:-$CX_CWD}"; }
+cx_row() {  # cx_row NAME CMD PAYLOAD WANT
+  local v; v=$(codex_verdict "$(run_codex_hook "$2" "$3")")
+  [ "$v" = "$4" ] && ok "$1" || bad "$1" "$4" "$v"
+}
+for _c in careful freeze; do
+  eval "_cmd=\$_cx_${_c}_cmd"
+  if [ -z "$_cmd" ]; then bad "codex $_c hook registered with a timeout" "one command hook" "missing"; continue; fi
+  ok "codex $_c hook registered with a timeout"
+  _out=$(run_codex_hook "$_cmd" "$(cx_bash 'rm -rf /var/important')"); _rc=$?
+  [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "codex $_c hook: no-op when not installed" || bad "codex $_c hook: no-op when not installed" "exit 0, empty stdout" "exit $_rc, $_out"
+done
+printf '%s\n' "$CX_CWD" > "$CX_HOME/state/freeze-dir.txt"
+cx_row "codex freeze hook: boundary set but script missing denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch')" deny
+rm -f "$CX_HOME/state/freeze-dir.txt"
+mkdir -p "$CX_HOME/.agents/skills"
+ln -s "$ROOT/skills/careful" "$CX_HOME/.agents/skills/careful"
+ln -s "$ROOT/skills/freeze" "$CX_HOME/.agents/skills/freeze"
+cx_row "codex careful: an ask-tier command is denied with the ask-the-user instruction" "$_cx_careful_cmd" "$(cx_bash 'rm -rf /var/important')" "deny asks-user"
+cx_row "codex careful: git reset --hard is denied with the instruction" "$_cx_careful_cmd" "$(cx_bash 'git reset --hard HEAD~1')" "deny asks-user"
+cx_row "codex careful: the deny tier stays a plain deny" "$_cx_careful_cmd" "$(cx_bash 'rm -rf /')" deny
+cx_row "codex careful: a safe command is allowed" "$_cx_careful_cmd" "$(cx_bash 'ls -la')" allowed
+cx_row "codex careful: an unreadable payload is denied" "$_cx_careful_cmd" 'not json' "deny asks-user"
+cx_row "codex freeze: no boundary allows any patch" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: /etc/x\n+x\n*** End Patch')" allowed
+mkdir -p "$CX_CWD/in"
+printf '%s\n' "$CX_CWD/in" > "$CX_HOME/state/freeze-dir.txt"
+cx_row "codex freeze: Add File inside (relative to the payload cwd) allows" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: new.txt\n+x\n*** End Patch' "$CX_CWD/in")" allowed
+cx_row "codex freeze: Update File inside allows" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: in/a.txt\n@@\n-x\n+y\n*** End Patch')" allowed
+cx_row "codex freeze: Add File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: out.txt\n+x\n*** End Patch')" deny
+cx_row "codex freeze: Update File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: /etc/hosts\n@@\n-x\n+y\n*** End Patch')" deny
+cx_row "codex freeze: Delete File outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Delete File: ../x.txt\n*** End Patch' "$CX_CWD/in")" deny
+cx_row "codex freeze: Move to outside denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Update File: in/a.txt\n*** Move to: moved.txt\n@@\n-x\n+y\n*** End Patch')" deny
+cx_row "codex freeze: an outside file after an inside one denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: in/ok.txt\n+x\n*** Add File: /tmp/escape.txt\n+x\n*** End Patch')" deny
+cx_row "codex freeze: a patch without Begin/End markers denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Add File: in/ok.txt\n+x')" deny
+cx_row "codex freeze: a patch with no file operation denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** End Patch')" deny
+cx_row "codex freeze: an unknown patch header denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Copy File: in/a.txt\n*** End Patch')" deny
+cx_row "codex freeze: a relative cwd denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch' in)" deny
+rm -f "$CX_HOME/state/freeze-dir.txt"
+for _skill in careful freeze guard; do
+  if grep -q 'Codex CLI runs' "$ROOT/skills/$_skill/SKILL.md" && grep -qF '~/.codex/hooks.json' "$ROOT/skills/$_skill/SKILL.md" \
+     && ! grep -q 'Cursor, Kiro and Codex install' "$ROOT/skills/$_skill/SKILL.md"; then
+    ok "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json"
+  else
+    bad "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json" "Codex CLI paragraph" "missing or still instruction-only"
+  fi
+done
 
 echo "claude — SessionStart compact re-anchor"
 # After a compaction the copy of a running skill in context may be cut off. The

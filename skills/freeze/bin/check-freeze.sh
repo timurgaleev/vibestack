@@ -16,6 +16,9 @@
 # ask-tier and intentionally so: /guard runs both, and a boundary that fails
 # open is not a boundary.
 set -euo pipefail
+# bash 5.2+ writes a heredoc or here-string under 64 KiB into a pipe and can hang
+# on a small macOS pipe; compat 5.0 keeps the temp file (test/test-heredoc-compat.sh).
+[ "${BASH_VERSINFO[0]}" -lt 5 ] || BASH_COMPAT=50
 
 # Deny-tier backstop: any unexpected non-zero exit (a failing pipeline under
 # set -e, an unreadable state file, a deleted cwd) would otherwise end with no
@@ -23,11 +26,22 @@ set -euo pipefail
 # Every deliberate output sets _FREEZE_DECIDED right after it is printed, so a
 # late failure never prints a second JSON object.
 _FREEZE_DECIDED=""
+# _freeze_inline_deny REASON — a deny built without the shared helpers. REASON
+# is a fixed message from this file (no quotes or backslashes), never input.
+# Codex fails open on any output key it does not know, so it gets the nested
+# copy alone (see vibe_hook_decision).
+_freeze_inline_deny() {
+  if [ "${VIBESTACK_HOOK_HOST:-}" = codex ]; then
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
+  else
+    printf '{"permissionDecision":"deny","permissionDecisionReason":"%s","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1" "$1"
+  fi
+}
 _freeze_backstop() {
   local rc=$?
   if [ "$rc" -ne 0 ] && [ -z "$_FREEZE_DECIDED" ]; then
     _FREEZE_DECIDED=1
-    printf '{"permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook failed unexpectedly (exit %s) - blocked, fail closed. Check ~/.vibestack/freeze-dir.txt or run /unfreeze.","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook failed unexpectedly (exit %s) - blocked, fail closed. Check ~/.vibestack/freeze-dir.txt or run /unfreeze."}}\n' "$rc" "$rc"
+    _freeze_inline_deny "[freeze] Hook failed unexpectedly (exit $rc) - blocked, fail closed. Check ~/.vibestack/freeze-dir.txt or run /unfreeze."
     exit 0
   fi
 }
@@ -99,8 +113,9 @@ _HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # NOTE: bash treats `.` on a MISSING file as fatal in non-interactive shells
 # (an if-guard cannot catch it) — the existence check must come first.
 _HOOK_HELPER="$_HOOK_DIR/../../careful/bin/hook-extract.sh"
+# shellcheck source=/dev/null  # resolved at run time, beside this script
 if [ ! -f "$_HOOK_HELPER" ] || ! . "$_HOOK_HELPER" 2>/dev/null; then
-  printf '{"permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook helpers unavailable (broken install?) - blocked, fail closed. Reinstall vibestack or run /unfreeze.","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[freeze] Hook helpers unavailable (broken install?) - blocked, fail closed. Reinstall vibestack or run /unfreeze."}}\n'
+  _freeze_inline_deny "[freeze] Hook helpers unavailable (broken install?) - blocked, fail closed. Reinstall vibestack or run /unfreeze."
   _FREEZE_DECIDED=1
   exit 0
 fi
@@ -127,6 +142,7 @@ case "$(sed -n '2p' "$FREEZE_FILE")" in
 esac
 # A literal leading ~ in the state file never matches absolute tool paths
 # (tilde is not expanded from variables) — expand it here.
+# shellcheck disable=SC2088  # the literal ~ is what is matched
 case "$FREEZE_DIR" in
   "~/"*) FREEZE_DIR="$HOME/${FREEZE_DIR#\~/}" ;;
   "~") FREEZE_DIR="$HOME" ;;
@@ -150,6 +166,88 @@ case "$FREEZE_DIR" in
     exit 0
     ;;
 esac
+
+# Older bash backs here-strings with a temp file; with no writable temp folder
+# (a sandbox) the path loop below would read nothing and allow.
+if ! { : <<< x; } 2>/dev/null; then
+  vibe_hook_decision deny "[freeze] Cannot check this edit here (no writable temp folder). Blocked (fail closed). Freeze boundary: $FREEZE_DIR"
+  _FREEZE_DECIDED=1; exit 0
+fi
+
+# Codex's apply_patch names its files in the patch text (tool_input.command),
+# in "*** Add File:", "*** Update File:", "*** Delete File:" and "*** Move to:"
+# headers. Each path goes back through this hook as a file_path, from the
+# payload's cwd; the first non-allow answer is the answer. A patch that cannot
+# be read while frozen is denied. Exit 3 from the parser: not an apply_patch.
+if ! command -v python3 >/dev/null 2>&1; then
+  case "$INPUT" in
+    *apply_patch*|*'*** Begin Patch'*)
+      vibe_hook_decision deny "[freeze] python3 is needed to read an apply_patch payload. Blocked (fail closed). Freeze boundary: $FREEZE_DIR"
+      _FREEZE_DECIDED=1; exit 0 ;;
+  esac
+else
+  set +e
+  _PATCH=$(printf '%s' "$INPUT" | python3 -I -c 'import sys, json, os
+try:
+    d = json.loads(sys.stdin.read())
+except Exception:
+    sys.exit(3)
+if not isinstance(d, dict):
+    sys.exit(3)
+ti = d.get("tool_input")
+patch = ti if isinstance(ti, str) else None
+if isinstance(ti, dict):
+    patch = next((ti[k] for k in ("command", "input", "patch") if isinstance(ti.get(k), str)), None)
+if d.get("tool_name") != "apply_patch" and not (patch or "").lstrip().startswith("*** Begin Patch"):
+    sys.exit(3)
+def fail(why):
+    sys.stdout.write(why)
+    sys.exit(2)
+if not patch or not patch.strip():
+    fail("the apply_patch payload has no patch text")
+lines = patch.strip().replace("\r\n", "\n").split("\n")
+if lines[0].strip() != "*** Begin Patch" or lines[-1].strip() != "*** End Patch":
+    fail("the patch is missing its *** Begin Patch / *** End Patch markers")
+heads = ("*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ")
+paths = []
+for line in lines[1:-1]:
+    s = line.lstrip()
+    if not s.startswith("*** "):
+        continue
+    h = next((h for h in heads if s.startswith(h)), None)
+    if h:
+        paths.append(s[len(h):])
+    elif s.rstrip() != "*** End of File":
+        fail("unrecognized patch header: " + s[:80])
+if not paths:
+    fail("the patch names no file")
+cwd = d.get("cwd") or os.getcwd()
+if not isinstance(cwd, str) or not cwd.startswith("/") or "\n" in cwd or not os.path.isdir(cwd):
+    fail("the payload cwd is not an absolute directory")
+print(cwd)
+for p in paths:
+    print(json.dumps({"tool_name": "Write", "tool_input": {"file_path": p}}))' 2>/dev/null)
+  _PATCH_RC=$?
+  set -e
+  if [ "$_PATCH_RC" -ne 3 ]; then
+    if [ "$_PATCH_RC" -ne 0 ]; then
+      _vibestack_log freeze deny unreadable-patch ""
+      vibe_hook_decision deny "[freeze] Blocked: ${_PATCH:-the apply_patch payload could not be read}. Freeze boundary: $FREEZE_DIR"
+      _FREEZE_DECIDED=1; exit 0
+    fi
+    _PATCH_CWD="${_PATCH%%$'\n'*}"
+    while IFS= read -r _pl; do
+      _out=$(cd "$_PATCH_CWD" && printf '%s' "$_pl" | bash "$_HOOK_DIR/check-freeze.sh" 2>/dev/null) || _out=""
+      [ "$_out" = "{}" ] && continue
+      [ -n "$_out" ] || _out=$(vibe_hook_decision deny "[freeze] Checking one apply_patch path failed. Blocked (fail closed). Freeze boundary: $FREEZE_DIR")
+      printf '%s\n' "$_out"
+      _FREEZE_DECIDED=1; exit 0
+    done <<< "${_PATCH#*$'\n'}"
+    _vibestack_log freeze allow patch-inside-boundary ""
+    echo '{}'
+    _FREEZE_DECIDED=1; exit 0
+  fi
+fi
 
 # Extract the edited path with the shared real-JSON parser. Edit and Write
 # carry tool_input.file_path; NotebookEdit carries tool_input.notebook_path,
@@ -235,6 +333,7 @@ case "$FILE_PATH" in
     _deny_path windows_path "the $PATH_FIELD '$FILE_PATH' is a Windows drive, UNC or backslash path, which this hook cannot place against the boundary." ;;
 esac
 # Same trap for ~: left unexpanded, "~/.zshrc" would be judged as <cwd>/~/.zshrc.
+# shellcheck disable=SC2088  # the literal ~ is what is matched
 case "$FILE_PATH" in
   "~") FILE_PATH="$HOME" ;;
   "~/"*) FILE_PATH="$HOME/${FILE_PATH#\~/}" ;;

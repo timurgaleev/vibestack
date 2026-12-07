@@ -16,12 +16,13 @@
 #   - the merge method comes from the Deploy Configuration first; an unknown or
 #     disallowed method, or unreadable repo settings with none configured, stops;
 #   - the readback tells a queued PR (OPEN + queue entry) from one removed from
-#     the queue (OPEN, nothing armed) instead of polling PR state;
+#     the queue (OPEN, nothing armed) instead of polling PR state, and stops with
+#     QUEUE_REQUIRED before any attempt when the base merges through a queue;
 #   - the CI gate also reads check suites (one still queued or running is PENDING)
 #     and reports every-check-skipped as ALL_SKIPPED, which merges only like NO_CHECKS;
 #   - untracked non-ignored files count as a dirty checkout;
-#   - a HEAD_CHANGED / BASE_CHANGED readback with a request still armed demands a
-#     disarm, and the disarm block cancels auto-merge / dequeues, then reads it back;
+#   - the merge is one direct `gh pr merge`, never --auto or a queue entry, so a
+#     run that stops (a refused merge included) leaves nothing that merges later;
 #   - the revert handles merge commits (-m 1) and rebase merges (the whole range),
 #     reverts a single commit only when the shape is proven (one PR commit, or the
 #     landed patch-id equals the PR diff's), never trusts the method on a queue
@@ -113,7 +114,6 @@ block '**Readback — the only dispatcher.**' > "$TMP/readback.sh" || no "no rea
 block '**The merge block.**' > "$TMP/merge.sh" || no "no merge block"
 block '## Step 8: Revert' > "$TMP/revert.sh" || no "no revert block"
 block '### 3.5b: Test results' > "$TMP/tests.sh" || no "no test-command block"
-block '**The disarm block.**' > "$TMP/disarm.sh" || no "no disarm block"
 block '## Step 3.4: VERSION drift' > "$TMP/drift.sh" || no "no VERSION drift block"
 block '### 1.5a: Deploy infrastructure detection' > "$TMP/infra.sh" || no "no 1.5a detection block"
 block '## Step 5: Deploy strategy detection' > "$TMP/strategy.sh" || no "no Step 5 detection block"
@@ -148,9 +148,9 @@ case "${args[0]} ${args[1]:-}" in
   "repo view") serve repo-view.json ;;
   "pr view") serve pr.json ;;
   "pr merge") printf '%s\n' "${args[*]}" >> "$FX/merges.log"
-    case " ${args[*]} " in *" --disable-auto "*) [ -f "$FX/disarm.works" ] && cp "$FX/graphql-after-auto.json" "$FX/graphql.json" ;; esac
     exit "$(cat "$FX/merge.exit" 2>/dev/null || echo 0)" ;;
   "pr diff") serve pr.diff ;;
+  "pr list") serve pr-list.json ;;
   "pr create") printf '%s\n' "${args[*]}" >> "$FX/creates.log" ;;
   api\ *)
     ep=""
@@ -163,7 +163,6 @@ case "${args[0]} ${args[1]:-}" in
       graphql)
         case "${args[*]}" in
           *"query=mutation"*) printf '%s\n' "${args[*]}" >> "$FX/mutations.log"
-            [ -f "$FX/disarm.works" ] && cp "$FX/graphql-after-queue.json" "$FX/graphql.json"
             echo '{}'; exit 0 ;;
         esac
         serve graphql.json; exit "$(cat "$FX/graphql.exit" 2>/dev/null || echo 0)" ;;
@@ -205,8 +204,8 @@ repo() {
   echo '{"nameWithOwner":"acme/app"}' > "$d.fx/repo-view.json"
   printf '%s' "$d"
 }
-prjson() {  # prjson DIR STATE HEAD
-  printf '{"number":12,"state":"%s","title":"Add thing","url":"https://x/pr/12","mergeable":"MERGEABLE","baseRefName":"main","headRefName":"feature","headRefOid":"%s","commits":[{"messageHeadline":"feature"}]}\n' "$2" "$3" > "$1.fx/pr.json"
+prjson() {  # prjson DIR STATE HEAD [HEAD_BRANCH] [HEAD_OWNER]
+  printf '{"number":12,"state":"%s","title":"Add thing","url":"https://x/pr/12","mergeable":"MERGEABLE","baseRefName":"main","headRefName":"%s","headRepositoryOwner":{"login":"%s"},"headRepository":{"name":"app"},"headRefOid":"%s","commits":[{"messageHeadline":"feature"}]}\n' "$2" "${4:-feature}" "${5:-acme}" "$3" > "$1.fx/pr.json"
 }
 checks() {  # checks DIR RUNS_JSON_ARRAY STATUSES_JSON_ARRAY [SUITES_JSON_ARRAY]
   printf '{"check_runs":%s}\n' "$2" > "$1.fx/check-runs.json"
@@ -289,6 +288,7 @@ for SH in $SHELLS; do
 
   echo "[$SH] merge block"
   d=$(repo "m-$SH" app.js); H=$(git -C "$d" rev-parse HEAD); prjson "$d" OPEN "$H"
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"; echo '[]' > "$d.fx/pr-list.json"
   mb() { fill "$TMP/merge.sh" "$d.m.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" "$@"; run "$SH" "$d" "$d.m.sh"; }
   checks "$d" '[]' '[]'
   out=$(mb MERGE_METHOD=squash); rc=$?
@@ -297,7 +297,7 @@ for SH in $SHELLS; do
   out=$(mb MERGE_METHOD=squash NO_CI_APPROVED_HEAD=0123456789abcdef0123456789abcdef01234567)
   [ "$(merges "$d")" = 0 ] && ok "[$SH] no-CI approval for another head does not carry over" || no "[$SH] approval for another head merged"
   out=$(mb MERGE_METHOD=squash NO_CI_APPROVED_HEAD="$H")
-  grep -qx -- "pr merge 12 --repo acme/app --squash --auto --delete-branch --match-head-commit $H" "$d.fx/merges.log" \
+  grep -qx -- "pr merge 12 --repo acme/app --squash --delete-branch --match-head-commit $H" "$d.fx/merges.log" \
     && ok "[$SH] approved no-CI head merges with number, --repo and --match-head-commit" || no "[$SH] merge args: $(cat "$d.fx/merges.log" 2>/dev/null)"
   : > "$d.fx/merges.log"
   checks "$d" '[{"status":"completed","conclusion":"failure","name":"optional"}]' '[]'
@@ -328,9 +328,60 @@ for SH in $SHELLS; do
   [ "$(merges "$d")" = 0 ] || no "[$SH] merged with an untracked file in the checkout"
   : > "$d.fx/merges.log"
   rm -f "$d/untracked.txt"
-  out=$(mb MERGE_METHOD=rebase MERGE_ATTEMPT=direct)
+  out=$(mb MERGE_METHOD=rebase)
   grep -qx -- "pr merge 12 --repo acme/app --rebase --delete-branch --match-head-commit $H" "$d.fx/merges.log" \
-    && ok "[$SH] green CI, direct attempt: bound merge without --auto" || no "[$SH] direct merge args: $(cat "$d.fx/merges.log" 2>/dev/null)"
+    && ok "[$SH] green CI: one bound direct merge" || no "[$SH] direct merge args: $(cat "$d.fx/merges.log" 2>/dev/null)"
+  # GitHub refuses the merge (pending required checks or reviews): one call, no
+  # auto-merge armed and no queue entry left to merge later.
+  : > "$d.fx/merges.log"; : > "$d.fx/mutations.log"; echo 1 > "$d.fx/merge.exit"
+  out=$(mb MERGE_METHOD=squash)
+  rm -f "$d.fx/merge.exit"
+  if [ "$(merges "$d")" = 1 ] && ! grep -q -- '--auto' "$d.fx/merges.log" && ! grep -q 'enqueuePullRequest' "$d.fx/mutations.log"; then
+    ok "[$SH] refused direct merge: one call, nothing armed or queued"
+  else
+    no "[$SH] refused merge left something behind: $(cat "$d.fx/merges.log" "$d.fx/mutations.log" 2>/dev/null)"
+  fi
+
+  echo "[$SH] branch deletion guard"
+  # The head branch is deleted only when it lives in REPO, is neither the
+  # default branch nor main, and no open PR uses it as its base. Any lookup
+  # that fails keeps the branch and still merges.
+  d=$(repo "del-$SH" app.js); H=$(git -C "$d" rev-parse HEAD)
+  checks "$d" '[{"status":"completed","conclusion":"success","name":"build"}]' '[]'
+  dg() {  # dg NAME WANT(keep|delete) — runs the direct merge, reads the last merge call
+    : > "$d.fx/merges.log"
+    fill "$TMP/merge.sh" "$d.m.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" MERGE_METHOD=squash MERGE_ATTEMPT=direct
+    out=$(run "$SH" "$d" "$d.m.sh")
+    _call=$(tail -1 "$d.fx/merges.log" 2>/dev/null)
+    case "$_call" in
+      "pr merge 12 --repo acme/app"*"--match-head-commit $H"*) ;;
+      *) no "[$SH] $1: the merge did not run: $out"; return ;;
+    esac
+    case "$2 $_call" in
+      "delete "*--delete-branch*|keep\ *) case "$2 $_call" in keep\ *--delete-branch*) no "[$SH] $1: deleted the branch: $_call" ;; *) ok "[$SH] $1" ;; esac ;;
+      *) no "[$SH] $1: kept the branch: $_call" ;;
+    esac
+  }
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"
+  echo '[]' > "$d.fx/pr-list.json"
+  prjson "$d" OPEN "$H"
+  dg "ordinary PR deletes its head branch" delete
+  prjson "$d" OPEN "$H" main
+  dg "promotion PR (head main) keeps main" keep
+  echo '{"default_branch":"develop"}' > "$d.fx/repo.json"
+  prjson "$d" OPEN "$H" develop
+  dg "head that is the default branch is kept" keep
+  echo '{"default_branch":"main"}' > "$d.fx/repo.json"
+  prjson "$d" OPEN "$H" feature someone-else
+  dg "fork head is kept" keep
+  prjson "$d" OPEN "$H"
+  echo '[{"number":13}]' > "$d.fx/pr-list.json"
+  dg "head that is another open PR's base is kept" keep
+  rm -f "$d.fx/pr-list.json"
+  dg "failed open-PR lookup keeps the branch and still merges" keep
+  echo '[]' > "$d.fx/pr-list.json"; rm -f "$d.fx/repo.json"
+  dg "failed default-branch lookup keeps the branch and still merges" keep
+  case "$out" in *"DELETE_FLAG=none"*) ok "[$SH] a kept branch is reported on one line" ;; *) no "[$SH] no DELETE_FLAG line: $out" ;; esac
 
   echo "[$SH] merge method"
   d=$(repo "mm-$SH" app.js)
@@ -357,28 +408,38 @@ for SH in $SHELLS; do
 
   echo "[$SH] merge readback"
   d=$(repo "r-$SH" app.js); H=$(git -C "$d" rev-parse HEAD)
-  rbk() {  # rbk STATE HEAD AUTO QUEUE [overrides]
-    printf '{"data":{"repository":{"pullRequest":{"state":"%s","headRefOid":"%s","baseRefName":"main","mergeCommit":%s,"autoMergeRequest":%s,"mergeQueueEntry":%s}}}}\n' \
-      "$1" "$2" "$( [ "$1" = MERGED ] && echo '{"oid":"abc123"}' || echo null)" "$3" "$4" > "$d.fx/graphql.json"
+  rbk() {  # rbk STATE HEAD AUTO QUEUE [overrides]; QE=true: the base merges through a queue
+    printf '{"data":{"repository":{"pullRequest":{"state":"%s","headRefOid":"%s","baseRefName":"main","mergeCommit":%s,"autoMergeRequest":%s,"mergeQueueEntry":%s,"isMergeQueueEnabled":%s}}}}\n' \
+      "$1" "$2" "$( [ "$1" = MERGED ] && echo '{"oid":"abc123"}' || echo null)" "$3" "$4" "${QE:-false}" > "$d.fx/graphql.json"
     shift 4
     fill "$TMP/readback.sh" "$d.r.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" BASE_BRANCH=main MERGE_ATTEMPT=none WAITED=false "$@"
     run "$SH" "$d" "$d.r.sh" | grep '^MERGE_ACTION'
   }
-  [ "$(rbk OPEN "$H" null '{"state":"QUEUED"}' WAITED=true MERGE_ATTEMPT=auto)" = "MERGE_ACTION WAIT" ] \
+  [ "$(rbk OPEN "$H" null '{"state":"QUEUED"}' WAITED=true MERGE_ATTEMPT=direct)" = "MERGE_ACTION WAIT" ] \
     && ok "[$SH] OPEN with a queue entry -> still waiting" || no "[$SH] queued PR not WAIT"
-  [ "$(rbk OPEN "$H" null null WAITED=true MERGE_ATTEMPT=auto)" = "MERGE_ACTION REMOVED" ] \
+  [ "$(rbk OPEN "$H" '{"enabledAt":"x"}' null)" = "MERGE_ACTION WAIT" ] \
+    && ok "[$SH] auto-merge someone else armed -> wait, never merge over it" || no "[$SH] external auto-merge not WAIT"
+  [ "$(rbk OPEN "$H" null null WAITED=true MERGE_ATTEMPT=direct)" = "MERGE_ACTION REMOVED" ] \
     && ok "[$SH] OPEN with nothing armed after waiting -> REMOVED" || no "[$SH] queue removal not detected"
   [ "$(rbk OPEN "$H" null null)" = "MERGE_ACTION START" ] && ok "[$SH] fresh OPEN -> START" || no "[$SH] start"
+  [ "$(QE=true rbk OPEN "$H" null null)" = "MERGE_ACTION QUEUE_REQUIRED" ] \
+    && ok "[$SH] base merges through a queue -> QUEUE_REQUIRED before any attempt" || no "[$SH] merge queue not stopped"
   [ "$(rbk OPEN "$H" null null MERGE_ATTEMPT=direct)" = "MERGE_ACTION STOP" ] && ok "[$SH] no fallback after a direct attempt" || no "[$SH] direct fallback"
-  [ "$(rbk MERGED "$H" null null MERGE_ATTEMPT=auto)" = "MERGE_ACTION MERGED" ] && ok "[$SH] MERGED head -> MERGED" || no "[$SH] merged"
+  # the base switched to a queue between the readiness check and the merge: gh queued it
+  [ "$(QE=true rbk OPEN "$H" null '{"state":"QUEUED"}' MERGE_ATTEMPT=direct)" = "MERGE_ACTION ARMED_BY_RUN" ] \
+    && ok "[$SH] direct attempt that queued the PR -> ARMED_BY_RUN, not someone else's WAIT" || no "[$SH] own queue entry read as WAIT"
+  [ "$(rbk OPEN "$H" '{"enabledAt":"x"}' null MERGE_ATTEMPT=direct)" = "MERGE_ACTION ARMED_BY_RUN" ] \
+    && ok "[$SH] direct attempt that armed auto-merge -> ARMED_BY_RUN" || no "[$SH] own auto-merge read as WAIT"
+  [ "$(rbk OPEN "$H" null null MERGE_ATTEMPT=auto)" = "MERGE_ACTION UNKNOWN" ] && ok "[$SH] there is no auto attempt -> UNKNOWN" || no "[$SH] auto attempt accepted"
+  [ "$(rbk MERGED "$H" null null MERGE_ATTEMPT=direct)" = "MERGE_ACTION MERGED" ] && ok "[$SH] MERGED head -> MERGED" || no "[$SH] merged"
   [ "$(rbk OPEN 0123456789abcdef0123456789abcdef01234567 null null)" = "MERGE_ACTION HEAD_CHANGED" ] && ok "[$SH] moved head -> HEAD_CHANGED" || no "[$SH] readback head"
-  # a moved head with auto-merge still armed: the request must be disarmed, not just abandoned
-  rbk OPEN 0123456789abcdef0123456789abcdef01234567 '{"enabledAt":"x"}' null WAITED=true MERGE_ATTEMPT=auto >/dev/null
-  case "$(run "$SH" "$d" "$d.r.sh")" in *DISARM_REQUIRED*) ok "[$SH] HEAD_CHANGED with auto-merge armed -> DISARM_REQUIRED" ;; *) no "[$SH] armed request left behind on HEAD_CHANGED" ;; esac
-  rbk OPEN 0123456789abcdef0123456789abcdef01234567 null null >/dev/null
-  case "$(run "$SH" "$d" "$d.r.sh")" in *DISARM_REQUIRED*) no "[$SH] DISARM_REQUIRED with nothing armed" ;; *) ok "[$SH] nothing armed -> no disarm demanded" ;; esac
-  # a rerun with the carried values left unfilled must not read as a fresh START
+  # a missing queue flag is unknown, never "no queue"
   printf '{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"%s","baseRefName":"main","mergeCommit":null,"autoMergeRequest":null,"mergeQueueEntry":null}}}}\n' "$H" > "$d.fx/graphql.json"
+  fill "$TMP/readback.sh" "$d.r.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" BASE_BRANCH=main MERGE_ATTEMPT=none WAITED=false
+  v=$(run "$SH" "$d" "$d.r.sh" | grep '^MERGE_ACTION')
+  [ "$v" = "MERGE_ACTION UNKNOWN" ] && ok "[$SH] no isMergeQueueEnabled in the readback -> UNKNOWN" || no "[$SH] missing queue flag: $v"
+  # a rerun with the carried values left unfilled must not read as a fresh START
+  printf '{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"%s","baseRefName":"main","mergeCommit":null,"autoMergeRequest":null,"mergeQueueEntry":null,"isMergeQueueEnabled":false}}}}\n' "$H" > "$d.fx/graphql.json"
   fill "$TMP/readback.sh" "$d.r.sh" REPO=acme/app PR_NUMBER=12 PR_HEAD="$H" BASE_BRANCH=main
   v=$(run "$SH" "$d" "$d.r.sh" | grep '^MERGE_ACTION')
   [ "$v" = "MERGE_ACTION UNKNOWN" ] && ok "[$SH] unfilled MERGE_ATTEMPT/WAITED -> UNKNOWN" || no "[$SH] unfilled readback values: $v"
@@ -486,35 +547,6 @@ for SH in $SHELLS; do
       no "[$SH] proven squash ($P): rc=$rc $out"
     fi
   done
-
-  echo "[$SH] disarm"
-  d=$(repo "da-$SH" app.js)
-  armed() {  # armed AUTO QUEUE -> graphql.json
-    printf '{"data":{"repository":{"pullRequest":{"id":"PR_kw12","state":"OPEN","autoMergeRequest":%s,"mergeQueueEntry":%s}}}}\n' "$1" "$2"
-  }
-  fill "$TMP/disarm.sh" "$d.da.sh" REPO=acme/app PR_NUMBER=12
-  armed '{"enabledAt":"x"}' null > "$d.fx/graphql.json"; armed null null > "$d.fx/graphql-after-auto.json"; touch "$d.fx/disarm.works"
-  out=$(run "$SH" "$d" "$d.da.sh"); rc=$?
-  if [ "$rc" = 0 ] && grep -qx -- 'pr merge 12 --repo acme/app --disable-auto' "$d.fx/merges.log" 2>/dev/null && case "$out" in *DISARMED*) true ;; *) false ;; esac; then
-    ok "[$SH] armed auto-merge -> --disable-auto, read back, DISARMED"
-  else
-    no "[$SH] auto-merge not disarmed: rc=$rc $out"
-  fi
-  rm -f "$d.fx/merges.log"
-  armed null '{"state":"QUEUED"}' > "$d.fx/graphql.json"; armed null null > "$d.fx/graphql-after-queue.json"
-  out=$(run "$SH" "$d" "$d.da.sh"); rc=$?
-  if [ "$rc" = 0 ] && grep -q 'dequeuePullRequest' "$d.fx/mutations.log" 2>/dev/null && grep -q 'id=PR_kw12' "$d.fx/mutations.log" && case "$out" in *DISARMED*) true ;; *) false ;; esac; then
-    ok "[$SH] queue entry -> dequeuePullRequest for the PR node, DISARMED"
-  else
-    no "[$SH] queue entry not dequeued: rc=$rc $out"
-  fi
-  rm -f "$d.fx/disarm.works"
-  armed '{"enabledAt":"x"}' null > "$d.fx/graphql.json"
-  out=$(run "$SH" "$d" "$d.da.sh"); rc=$?
-  case "$out" in *DISARM_FAILED*) [ "$rc" != 0 ] && ok "[$SH] still armed after the cancel -> DISARM_FAILED" || no "[$SH] DISARM_FAILED exit 0" ;; *) no "[$SH] failed disarm not reported: $out" ;; esac
-  rm -f "$d.fx/graphql.json"
-  out=$(run "$SH" "$d" "$d.da.sh"); rc=$?
-  case "$out" in *DISARM_FAILED*) ok "[$SH] unreadable PR -> DISARM_FAILED, not DISARMED" ;; *) no "[$SH] unreadable disarm state: $out" ;; esac
 
   echo "[$SH] VERSION drift"
   d=$(repo "dr-$SH" app.js); H=$(git -C "$d" rev-parse HEAD)
@@ -768,6 +800,9 @@ PY
 [ -s "$TMP/unbound.txt" ] && no "gh pr commands not bound to the PR number: $(cat "$TMP/unbound.txt")" || ok "every gh pr command is bound to PR_NUMBER"
 grep -E 'gh pr merge ' "$S" | grep -v -- '--match-head-commit' | grep -v -- '--disable-auto' | gq 'gh pr merge "\$PR_NUMBER"' \
   && no "a gh pr merge without --match-head-commit" || ok "every merge carries --match-head-commit"
+_n=$(grep -c -- '--auto' "$S")
+[ "$_n" = 0 ] && ok "the skill never arms auto-merge (no --auto)" || no "--auto appears $_n times"
+grep -Eq 'enqueuePullRequest|gh pr merge [^`]*--admin' "$S" && no "the skill can join a merge queue or bypass rules" || ok "no enqueue and no --admin merge"
 grep -q '\.vibestack/deploy-reports' "$S" && no "deploy reports still written into the work tree" || ok "no deploy report path in the work tree"
 grep -q 'vibe-diff-scope <base>' "$S" && no "post-merge scope classification survives" || ok "scope classified once, before the merge"
 fn() { awk '/^ci_gate\(\) \{/{on=1} on{print} on&&/^\}/{exit}' "$1"; }

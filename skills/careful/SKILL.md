@@ -48,7 +48,7 @@ for destructive patterns before running. Most matches warn and are overridable; 
 small catastrophic set is blocked outright.
 
 **Where this is enforced.** The checks run as a Claude Code `PreToolUse` hook.
-Cursor, Kiro and Codex install the same skill, but the hook is not guaranteed
+Cursor and Kiro install the same skill, but the hook is not guaranteed
 to run there; outside Claude Code `/careful` is instruction-only. On those
 hosts, tell the user that safety mode is advisory: you will stop and confirm
 before a command from the table below, but nothing intercepts it if you miss
@@ -62,12 +62,23 @@ check on every Bash and PowerShell command and on every edit to a gate file
 session, whether or not it was invoked. Without the
 configuration payload it is instruction-only there as well.
 
+Codex CLI runs the check too, from `~/.codex/hooks.json` (configuration payload,
+skills under `~/.agents/skills`), on every Bash command in every session. Codex
+hooks cannot ask, so a command this check would ask about is **blocked** there,
+with a reason telling you to stop and ask the user; if they want it, they run it
+themselves by typing `!` and the command in Codex. Codex runs a new hook only
+after the user trusts it at its startup prompt or in `/hooks`.
+
 ## Two tiers
 
 | Tier | Decision | Applies to |
 |------|----------|------------|
-| HIGH | `deny` — blocked, not overridable while `/careful` is active | Recursive delete of `/` or the home directory, also behind `sudo`/`doas` (with options), `env`, `command`, `nice` or a leading `\`, chained in any order; force-push to the repo's default branch, also after git's global options (`git -C repo push -f origin main`). Only **simple** commands qualify — anything with `;`, `&&`, `||`, a pipe, or a newline falls through to the warn tier, because string matching cannot resolve what a compound command does. `--force-with-lease` never hard-denies. |
+| HIGH | `deny` — blocked, not overridable while `/careful` is active | Recursive delete of `/`, the home directory, a top-level system folder (`/etc`, `/usr`, `/var`, ...) or a personal data folder (`~/.ssh`, `~/.aws`, `~/.config`, `~/Documents`, ...), even when it is one target among several (`rm -rf tests/ ~/`); force-push to `main`, `master` or the repo's default branch, also after git's global options (`git -C repo push -f origin main`); a raw write, format or wipe of a whole disk (`dd of=/dev/sda`, `mkfs`, `wipefs -a`, `diskutil eraseDisk`). Every statement of a compound command is read on its own, behind `sudo`, `env`, `xargs`, `bash -c '...'` or a `trap`. `--force-with-lease` never hard-denies. |
 | MEDIUM | `ask` — warns, always overridable | Every pattern in the table below. |
+
+This hook owns the deny tier on every host it runs on. Claude Code's
+`permissions.deny` prefix rules from the configuration payload are a second,
+narrower layer: they miss `sudo mkfs.ext4` and `dd of=… if=…`.
 
 This is a best-effort advisory stop, not a policy boundary: it reads the command
 as text and cannot out-parse a shell. To lift a HIGH deny, end the `/careful`
@@ -78,10 +89,14 @@ There is no `/uncareful`, and `/unfreeze` does not turn safety mode off: start a
 
 | Pattern | Example | Risk |
 |---------|---------|------|
-| `rm -rf` / `rm -r` / `rm --recursive` | `rm -rf /var/data` | Recursive delete |
-| `DROP TABLE` / `DROP DATABASE` | `DROP TABLE users;` | Data loss |
+| `rm -rf` / `rm -r` / `rm --recursive` of anything but scratch, caches or build output (see Safe exceptions) | `rm -rf /var/data` | Recursive delete |
+| A delete outside this session's folder: `rm` with any flags, `find -delete`, `find -exec rm`, `rsync --delete`, `shred`, `unlink`, or through a variable that may be unset | `rm -f ~/notes.txt`, `rsync -a --delete src/ $R/` | Files lost outside the project |
+| `DROP TABLE` / `DROP DATABASE` run through a SQL client or database call | `psql -c "DROP TABLE users;"` | Data loss |
+| Database resets: `prisma migrate reset`, `prisma db push --force-reset`, `alembic downgrade base`, `supabase db reset`, `rails db:drop`, `dropdb`, `redis-cli flushall`, `DELETE FROM` without `WHERE` | `npx prisma migrate reset --force` | Data loss |
 | `TRUNCATE` | `TRUNCATE orders;` | Data loss |
-| `git [options] push --force` / `-f` / `+refspec` | `git -C repo push -f origin main` | History rewrite |
+| `git [options] push --force` / `-f` / a short group holding `f` / `+refspec` / `--force-with-lease` (not with `--dry-run`) | `git -C repo push -f origin feat` | History rewrite |
+| `git filter-branch` / `git filter-repo` / BFG | `git filter-branch --tree-filter ...` | History rewrite |
+| `git worktree remove --force` | `git worktree remove --force ../wt` | Uncommitted work loss |
 | `git [options] push --delete` / `-d` / `--mirror` / `:ref` | `git push origin --delete feat` | Remote branch deletion |
 | `git [options] reset --hard` | `git -c core.x=y reset --hard HEAD~3` | Uncommitted work loss |
 | `git checkout` / `git restore` of `.`, `..`, `:/` or a `dir/`, after any options or `--` | `git checkout -- .` | Uncommitted work loss |
@@ -93,7 +108,8 @@ There is no `/uncareful`, and `/unfreeze` does not turn safety mode off: start a
 | `docker rm -f` / `docker system prune` | `docker system prune -a` | Container/image loss |
 | `terraform destroy` / `tofu destroy` | `terraform destroy` | Infrastructure teardown |
 | `terraform apply ... -auto-approve` | `tofu apply -auto-approve` | Unreviewed infrastructure change |
-| `aws [options] <service> delete-*` / `terminate-instances` / `deregister-*` | `aws --profile prod ec2 terminate-instances --instance-ids i-1` | Cloud resource loss |
+| `aws [options] <service> delete-*` / `terminate-*` / `remove-*` / `deregister-*` / `batch-delete-*`, `s3 rm --recursive`, `s3 rb`, `s3 sync --delete`, `s3 mv --recursive`, `kms schedule-key-deletion`, `--no-deletion-protection` | `aws --profile prod s3 rb s3://assets --force` | Cloud resource loss |
+| `pulumi destroy`, `cdk destroy`, `sam delete`, `serverless remove`, `eksctl delete`, `gcloud`/`az`/`doctl` delete, `fly destroy`, `heroku apps:destroy`, `gh repo delete`, `docker volume rm` | `npx cdk destroy MyStack --force` | Infrastructure teardown |
 | `helm [options] uninstall` / `helm delete` | `helm -n prod uninstall web` | Release removal |
 | `argocd app delete` | `argocd app delete web` | Cascading resource deletion |
 | `sudo rm` | `sudo rm -r /opt/x` | Delete as root |
@@ -104,7 +120,8 @@ There is no `/uncareful`, and `/unfreeze` does not turn safety mode off: start a
 | `npm publish` / `pnpm publish` / `yarn publish`, with workspace flags | `pnpm -r publish` | Public, hard-to-undo release |
 
 A plain `terraform apply` (it shows the plan and asks), `terraform plan
--destroy` (read-only) and `npm publish --dry-run` pass, as do the quiet git
+-destroy` (read-only), a cloud delete with `--dryrun` / `--dry-run` in the same
+statement, `git push --dry-run` and `npm publish --dry-run` pass, as do the quiet git
 forms: `git checkout -- f` / `git restore f` (one file), `git restore --staged .`
 (unstages only), `git clean -n`, `git branch -d`, `git stash pop` and
 `git config --get core.hooksPath`.
@@ -125,9 +142,8 @@ The heredoc form is masked only when its body has no quotes, `\`, `$` or `#`
 and its parens balance: bash 3.2 reads a stray `)` there as the end of the
 substitution.
 
-Known limit: the deny tier and the obfuscation tripwire keep reading the raw
-text, message included, so a message holding `${IFS}` or a base64-to-shell
-example still asks.
+Known limit: the obfuscation tripwire keeps reading the raw text, message
+included, so a message holding `${IFS}` or a base64-to-shell example still asks.
 
 ## Gate files
 
@@ -173,7 +189,22 @@ needs Git Bash.
 
 ## Safe exceptions (no warning)
 
-- `rm -rf node_modules` / `.next` / `dist` / `__pycache__` / `.cache` / `build` / `.turbo` / `coverage`
+A recursive delete passes when every target is one of these, in any command shape:
+
+- Build output: `node_modules`, `.next`, `dist`, `__pycache__`, `.cache`, `build`, `.turbo`, `coverage`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`, `htmlcov`, `.eggs`, `.venv`, `venv`, `*.egg-info`
+- Caches: `~/.cache`, `~/.npm`, `~/.bun/install/cache`, `~/.cargo/registry`, `~/.local/share/uv`, `~/Library/Caches`
+- Scratch: a path under `/tmp`, `/var/tmp` or your own `$TMPDIR` (not the folder itself or a bare `/tmp/*`), a variable assigned once in the same command from `mktemp` (`T=$(mktemp -d); trap 'rm -rf "$T"' EXIT`; an earlier `T=""` is fine) and a `"$T.suffix"` file beside it, a variable assigned once from `"$T/name"`, a `find` of the temp folder itself narrowed by `-name` to a fixed prefix (`find "${TMPDIR:-/tmp}" -name 'tool.??????' -exec rm -rf {} +`), and relative paths after a `cd` into scratch chained with `&&`
+- `git worktree remove --force` of a worktree inside scratch (the only `worktree remove` in the command)
+
+A single-file delete (`rm -f`, no `-r`) also passes for the pack's own state:
+`${VIBESTACK_HOME:-$HOME/.vibestack}/...`, `~/.vibestack/...` and a repo's
+`.vibestack/tmp/<file>`.
+
+Scratch never covers a path with `..`, a folder on the way down that is a
+symlink, a variable assigned again after `mktemp` or written any other way
+(`for`, `read`), `"$T/x"` before the `mktemp` line or `"$T/"` after it (an
+empty `mktemp` result would make it `/`), or a variable the command never
+assigns.
 
 ## Project patterns (additive only)
 

@@ -1,3 +1,26 @@
 {
-  "hooks": {}
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.agents/skills/careful/bin/check-careful.sh\"; [ -f \"$f\" ] || exit 0; export VIBESTACK_HOOK_HOST=codex; exec bash \"$f\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.agents/skills/freeze/bin/check-freeze.sh\"; export VIBESTACK_HOOK_HOST=codex; [ -f \"$f\" ] && exec bash \"$f\"; [ -f \"${VIBESTACK_HOME:-$HOME/.vibestack}/freeze-dir.txt\" ] || exit 0; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"[freeze] A freeze boundary is set but check-freeze.sh is not installed - blocked, fail closed. Reinstall vibestack or run /unfreeze.\"}}'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -387,7 +387,7 @@ Run whichever commands are relevant based on the detected platform. Build the re
 ║  5. {Run canary verification / Skip (no URL)}              ║
 ║                                                            ║
 ║  MERGE METHOD: {squash/merge/rebase} (config / repo)       ║
-║  MERGE QUEUE:  {detected / not detected}                   ║
+║  MERGE QUEUE:  {detected: you queue it / not detected}     ║
 ╚══════════════════════════════════════════════════════════╝
 ```
 
@@ -977,8 +977,11 @@ re-checks the head and CI immediately before the merge command.
 ## Step 4: Merge the PR
 
 Enter only with the Step 3.5 approval for this exact `PR_HEAD`. Record the start
-timestamp for timing data, and which merge path is taken (auto-merge, merge queue or
-direct) for the deploy report.
+timestamp for timing data, and which merge path is taken for the deploy report:
+`direct` for this run's merge, `auto` or `queue` when someone else's request merged it.
+This skill merges directly or not at all. It never asks for auto-merge or a merge
+queue: a stopped run must leave nothing behind that can merge later, and the one race
+that can (`ARMED_BY_RUN`) is reported, never left silent.
 
 **Merge method.** The Deploy Configuration's `Merge method:` line (written by
 `/setup-deploy`) wins; without one, pick what the repo allows — squash first, because it
@@ -1020,27 +1023,28 @@ merge block below and into Step 8.
 (`MERGE_ATTEMPT=none`, `WAITED=false`), after every attempt (even one that exited 0),
 and on each poll while waiting. Fill both values on every run; the block refuses a
 placeholder left as is. `gh pr view` cannot see
-merge-queue membership, so it reads both `autoMergeRequest` and `mergeQueueEntry` over
-GraphQL. A failed query or a missing field is unknown — never evidence that a request
-or a queue entry is absent:
+merge-queue membership, so it reads `autoMergeRequest`, `mergeQueueEntry` and
+`isMergeQueueEnabled` over GraphQL. A failed query or a missing field is unknown — never
+evidence that a request, a queue entry or a queue is absent:
 
 ```bash
 REPO="<REPO>"; PR_NUMBER="<PR_NUMBER>"; PR_HEAD="<PR_HEAD>"; BASE_BRANCH="<BASE_BRANCH>"   # Step 1
-MERGE_ATTEMPT="<MERGE_ATTEMPT>"   # none until a merge command ran; then auto or direct
+MERGE_ATTEMPT="<MERGE_ATTEMPT>"   # none until the merge command ran; then direct
 WAITED="<WAITED>"                 # false until §4a's wait has started; then true
-case "$MERGE_ATTEMPT" in none|auto|direct) ;; *) echo "MERGE_ACTION UNKNOWN"; echo "MERGE_ATTEMPT not filled in: '$MERGE_ATTEMPT'"; exit 1 ;; esac
+case "$MERGE_ATTEMPT" in none|direct) ;; *) echo "MERGE_ACTION UNKNOWN"; echo "MERGE_ATTEMPT not filled in: '$MERGE_ATTEMPT'"; exit 1 ;; esac
 case "$WAITED" in true|false) ;; *) echo "MERGE_ACTION UNKNOWN"; echo "WAITED not filled in: '$WAITED'"; exit 1 ;; esac
 _err=$(mktemp)
-READBACK=$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){state headRefOid baseRefName mergeCommit{oid} autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}' \
+READBACK=$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){state headRefOid baseRefName mergeCommit{oid} autoMergeRequest{enabledAt} mergeQueueEntry{state} isMergeQueueEnabled}}}' \
   -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="$PR_NUMBER" 2>"$_err") \
   || { echo "MERGE_ACTION UNKNOWN"; head -3 "$_err"; rm -f "$_err"; exit 1; }
 rm -f "$_err"
-printf '%s' "$READBACK" | jq -e '((.errors // []) | length == 0) and (.data.repository.pullRequest | type == "object" and has("state") and has("headRefOid") and has("baseRefName") and has("mergeCommit") and has("autoMergeRequest") and has("mergeQueueEntry"))' >/dev/null 2>&1 \
+printf '%s' "$READBACK" | jq -e '((.errors // []) | length == 0) and (.data.repository.pullRequest | type == "object" and has("state") and has("headRefOid") and has("baseRefName") and has("mergeCommit") and has("autoMergeRequest") and has("mergeQueueEntry") and (.isMergeQueueEnabled | type == "boolean"))' >/dev/null 2>&1 \
   || { echo "MERGE_ACTION UNKNOWN"; echo "readback incomplete"; exit 1; }
 _pr() { printf '%s' "$READBACK" | jq -r ".data.repository.pullRequest | ${1}"; }
 PR_STATE=$(_pr .state); CURRENT_HEAD=$(_pr .headRefOid); CURRENT_BASE=$(_pr .baseRefName)
 MERGE_SHA=$(_pr '.mergeCommit.oid // ""')
 AUTO_MERGE=$(_pr '.autoMergeRequest != null'); QUEUE=$(_pr '.mergeQueueEntry.state // "none"')
+MERGE_QUEUE=$(_pr .isMergeQueueEnabled)
 ACTION=UNKNOWN
 case "$PR_STATE" in
   MERGED) if [ "$CURRENT_HEAD" = "$PR_HEAD" ] && [ "$CURRENT_BASE" = "$BASE_BRANCH" ]; then ACTION=MERGED; else ACTION=MERGED_CHANGED; fi ;;
@@ -1048,85 +1052,53 @@ case "$PR_STATE" in
   OPEN)
     if [ "$CURRENT_HEAD" != "$PR_HEAD" ]; then ACTION=HEAD_CHANGED
     elif [ "$CURRENT_BASE" != "$BASE_BRANCH" ]; then ACTION=BASE_CHANGED
+    elif { [ "$AUTO_MERGE" = true ] || [ "$QUEUE" != none ]; } && [ "$MERGE_ATTEMPT" != none ] && [ "$WAITED" = false ]; then ACTION=ARMED_BY_RUN
     elif [ "$AUTO_MERGE" = true ] || [ "$QUEUE" != none ]; then ACTION=WAIT
     elif [ "$WAITED" = true ]; then ACTION=REMOVED
-    elif [ "$MERGE_ATTEMPT" = none ]; then ACTION=START
-    elif [ "$MERGE_ATTEMPT" = auto ]; then ACTION=AUTO_REJECTED
-    else ACTION=STOP
+    elif [ "$MERGE_ATTEMPT" != none ]; then ACTION=STOP
+    elif [ "$MERGE_QUEUE" = true ]; then ACTION=QUEUE_REQUIRED
+    else ACTION=START
     fi ;;
 esac
 echo "MERGE_ACTION $ACTION"
-echo "STATE=$PR_STATE AUTO_MERGE=$AUTO_MERGE QUEUE=$QUEUE MERGE_SHA=${MERGE_SHA:-none}"
-# An armed request outlives this run: it would merge whatever head or base the PR has now.
-case "$ACTION" in HEAD_CHANGED|BASE_CHANGED)
-  { [ "$AUTO_MERGE" = true ] || [ "$QUEUE" != none ]; } && echo "DISARM_REQUIRED: a merge request is still armed for a target this run did not approve" ;;
-esac
+echo "STATE=$PR_STATE AUTO_MERGE=$AUTO_MERGE QUEUE=$QUEUE MERGE_QUEUE=$MERGE_QUEUE MERGE_SHA=${MERGE_SHA:-none}"
 ```
 
 Dispatch on `MERGE_ACTION`:
-- `START` — make the first attempt (the merge block below, `MERGE_ATTEMPT=auto`).
-- `AUTO_REJECTED` — the `--auto` attempt exited non-zero and nothing is queued. See
-  "A failing `--auto`" below: only its two documented causes permit **one** direct attempt.
-- `WAIT` — an auto-merge request or a queue entry is active: go to §4a.
+- `START` — make the one attempt (the merge block below).
+- `QUEUE_REQUIRED` — the base branch merges only through a merge queue, where a merge
+  command would queue the PR or arm auto-merge instead of merging it. **STOP** and tell
+  the user the PR is ready and that queueing it is their call (from the PR page, or
+  GitHub's merge-queue settings); this run queues nothing.
+- `WAIT` — someone else armed auto-merge or queued the PR; this skill does neither. Go
+  to §4a.
+- `ARMED_BY_RUN` — the base branch changed its rules after the readiness check, and
+  this run's merge command queued the PR or armed auto-merge instead of merging it.
+  **STOP**, and tell the user first and plainly: the PR can still merge on its own, so
+  they cancel auto-merge or remove it from the queue on GitHub unless they want that.
 - `MERGED` — go to §4a-postfail's `MERGED` branch (it applies after any attempt).
 - `HEAD_CHANGED` / `BASE_CHANGED` — the approval is void: **STOP** and rerun
   `/land-and-deploy` so Step 1 and the readiness gate cover the new head or destination.
-  If the readback also printed `DISARM_REQUIRED`, run the disarm block below **before**
-  stopping: an armed auto-merge or a queue entry left behind would land the new,
-  unverified head on its own.
+  If the readback shows `AUTO_MERGE=true` or a queue entry, say so: someone else's
+  request can still land the new, unverified head, and this run never cancels it.
 - `MERGED_CHANGED` — merged on GitHub, but not the head/base that was approved. Report
   the external merge and **STOP**; this run's scope and approval don't describe it.
 - `REMOVED` — after waiting, both the auto-merge request and the queue entry are gone
   and the PR is still open: **STOP** (see §4a).
-- `CLOSED`, `STOP`, `UNKNOWN` — **STOP** with the merge command's error and the readback.
-
-**The disarm block.** Run it whenever this run stops while a merge request it armed
-may still be live — `DISARM_REQUIRED` from the readback, or §4a's queue timeout. It
-cancels the auto-merge request (`gh pr merge --disable-auto`), takes a merge-queue entry
-out of the queue (GraphQL `dequeuePullRequest`), then reads the PR back and only says
-`DISARMED` when neither is left:
-
-```bash
-REPO="<REPO>"; PR_NUMBER="<PR_NUMBER>"   # Step 1
-_q='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id state autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}'
-_armed() {  # prints "<node id> <auto true|false> <queue state|none> <PR state>", or fails
-  gh api graphql -f query="$_q" -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="$PR_NUMBER" 2>/dev/null \
-    | jq -er 'select((.errors // []) | length == 0) | .data.repository.pullRequest
-              | select(type == "object" and has("id") and has("autoMergeRequest") and has("mergeQueueEntry"))
-              | "\(.id) \(.autoMergeRequest != null) \(.mergeQueueEntry.state // "none") \(.state)"'
-}
-_s=$(_armed) || { echo "DISARM_FAILED: cannot read PR #$PR_NUMBER — check by hand that auto-merge is off and it is not queued"; exit 1; }
-read -r _ID _AUTO _QS _ST <<< "$_s"
-if [ "$_AUTO" = true ]; then
-  gh pr merge "$PR_NUMBER" --repo "$REPO" --disable-auto || echo "WARN: --disable-auto exited non-zero"
-fi
-if [ "$_QS" != none ]; then
-  gh api graphql -f query='mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}' -f id="$_ID" >/dev/null \
-    || echo "WARN: dequeuePullRequest failed"
-fi
-_s=$(_armed) || { echo "DISARM_FAILED: cannot read PR #$PR_NUMBER back — check by hand that auto-merge is off and it is not queued"; exit 1; }
-read -r _ID _AUTO _QS _ST <<< "$_s"
-if [ "$_AUTO" = true ] || [ "$_QS" != none ]; then
-  echo "DISARM_FAILED: PR #$PR_NUMBER is still armed (auto-merge=$_AUTO queue=$_QS) — disable auto-merge / remove it from the queue on GitHub NOW"; exit 1
-fi
-echo "DISARMED: PR #$PR_NUMBER has no auto-merge request and no queue entry (state=$_ST)"
-```
-
-`DISARM_FAILED` is the loudest line this skill prints: tell the user at the top of the
-reply, in plain words, that the PR can still merge on its own and that they must cancel
-auto-merge or dequeue it on GitHub now. Never re-arm or merge from here. A `MERGED` state
-in the `DISARMED` line means it landed before the cancel did — report it as an external
-merge and **STOP**.
+- `STOP` — the direct merge ran and the PR is still open: GitHub refused it. **STOP**
+  and report the merge command's error. No retry and no fallback.
+- `CLOSED`, `UNKNOWN` — **STOP** with the merge command's error and the readback.
 
 **The merge block.** It re-checks the local checkout and re-runs the Step 2 CI gate
-immediately before the merge command — `--auto` waits only on *required* checks, so it
-cannot be trusted to hold a merge over red or pending optional ones. `--match-head-commit`
-makes GitHub refuse the merge if the head moved after the approval:
+immediately before the merge command, because only branch protection or a merge queue
+makes check-to-merge atomic. `--match-head-commit` makes GitHub refuse the merge if the
+head moved after the approval. The head branch is
+deleted only when it lives in `REPO`, is neither the default branch nor `main`, and no open
+PR uses it as its base; a lookup that fails keeps the branch (`DELETE_FLAG=none`):
 
 ```bash
 REPO="<REPO>"; PR_NUMBER="<PR_NUMBER>"; PR_HEAD="<PR_HEAD>"   # from Step 1's TARGET line
 MERGE_METHOD="<MERGE_METHOD>"   # squash, merge or rebase — from the merge-method block
-MERGE_ATTEMPT=auto              # direct only for the one fallback the readback permits
 NO_CI_APPROVED_HEAD=""          # PR_HEAD only if the user approved "no CI ran" for it in Step 3.5e
 case "$MERGE_METHOD" in squash|merge|rebase) ;; *) echo "MERGE_REFUSED: unknown merge method '$MERGE_METHOD'"; exit 1 ;; esac
 if [ "$(git rev-parse HEAD)" != "$PR_HEAD" ] || [ -n "$(git status --porcelain)" ]; then
@@ -1168,35 +1140,28 @@ case "$_out" in
     [ "$NO_CI_APPROVED_HEAD" = "$PR_HEAD" ] || { echo "MERGE_REFUSED: no CI ran on $PR_HEAD and merging it without CI was not approved"; exit 1; } ;;
   *) echo "MERGE_REFUSED: CI is not green on $PR_HEAD"; exit 1 ;;
 esac
-case "$MERGE_ATTEMPT" in auto) set -- --auto ;; direct) set -- ;; *) echo "MERGE_REFUSED: MERGE_ATTEMPT must be auto or direct"; exit 1 ;; esac
-gh pr merge "$PR_NUMBER" --repo "$REPO" "--$MERGE_METHOD" "$@" --delete-branch --match-head-commit "$PR_HEAD"
+DELETE_FLAG=
+# gh leaves .headRepository.nameWithOwner empty: compose owner/name.
+IFS=$'\t' read -r HEAD_REPO HEAD_BRANCH <<< "$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRepositoryOwner,headRepository,headRefName \
+  --jq '"\(.headRepositoryOwner.login)/\(.headRepository.name)\t\(.headRefName)"')"
+DEFAULT_BRANCH=$(gh api "repos/$REPO" --jq .default_branch) || DEFAULT_BRANCH=
+OPEN_BASES=
+[ -n "$HEAD_BRANCH" ] && { OPEN_BASES=$(gh pr list --repo "$REPO" --base "$HEAD_BRANCH" --state open --limit 1 --json number --jq length) || OPEN_BASES=; }
+if [ -n "$HEAD_BRANCH" ] && [ -n "$DEFAULT_BRANCH" ] && [ "$HEAD_REPO" = "$REPO" ] &&
+   [ "$HEAD_BRANCH" != "$DEFAULT_BRANCH" ] && [ "$HEAD_BRANCH" != main ] && [ "$OPEN_BASES" = 0 ]; then
+  DELETE_FLAG=--delete-branch
+fi
+echo "DELETE_FLAG=${DELETE_FLAG:-none} $HEAD_REPO $HEAD_BRANCH"
+gh pr merge "$PR_NUMBER" --repo "$REPO" "--$MERGE_METHOD" ${DELETE_FLAG:+"$DELETE_FLAG"} --match-head-commit "$PR_HEAD"
 echo "MERGE_EXIT=$?"
 ```
 
 `MERGE_REFUSED` means no merge command ran: **STOP** with its output (a changed CI
 verdict goes back to Step 2's rules; a changed checkout goes back to Step 1). Otherwise,
-whatever `MERGE_EXIT` says, run the readback with `MERGE_ATTEMPT` set to the attempt just
-made and dispatch on it. An auto attempt that is armed reads back as `WAIT`; one that
-merged at once reads back as `MERGED`.
-
-**A failing `--auto` means one of two unrelated things — diagnose before reporting:**
-
-- The repo does not allow auto-merge. This is a settings problem, and the direct merge
-  below is the fallback.
-- The PR is already mergeable, so there is nothing to queue. GitHub refuses to arm
-  auto-merge on a pull request in `clean` or `unstable` status, and the error text names
-  that status. A repo with zero required status checks therefore takes the direct path
-  every single time — that is normal, not a misconfiguration. (Our own CI gate has
-  already required every check on `PR_HEAD` to pass, so `unstable` cannot mean red CI here.)
-
-Do not report the second case as "auto-merge is disabled." Read the error text and say
-which one it was; a user who is told their repo setting is broken will go change a setting
-that was never the problem.
-
-Only for those two causes, and only when the readback says `AUTO_REJECTED`: run the merge
-block once more with `MERGE_ATTEMPT=direct`, then the readback with `MERGE_ATTEMPT=direct`.
-Any other error from the auto attempt is a **STOP**. There is no fallback from a direct
-attempt.
+whatever `MERGE_EXIT` says, run the readback with `MERGE_ATTEMPT=direct` and dispatch on
+it. A merge GitHub won't allow yet (pending required checks or reviews, a branch rule)
+reads back as `STOP`: report GitHub's error text as it is, and never rerun it with
+auto-merge, a merge queue or `--admin`.
 
 If the merge fails with a permission error: **STOP.** "I don't have permission to merge this PR. You'll need a maintainer to merge it, or check your repo's branch protection rules."
 
@@ -1211,8 +1176,9 @@ Related: cli/cli#3442, cli/cli#13380.
 The server-side merge succeeded (possibly completed before the local cleanup phase failed, or a concurrent merge landed). Tell the user: "PR is merged on GitHub." (Do NOT say "the merge succeeded" — this handles the concurrent-merge case.)
 
 Capture the merge SHA from the readback's `MERGE_SHA=` field, and record the path: `direct`
-or `auto` for this run's attempt, `queue` only if a queue entry was observed in §4a, and
-`external` if the PR was merged before this run attempted anything.
+for this run's attempt, `queue` only if a queue entry was observed in §4a, `auto` when
+only someone else's auto-merge request was, and `external` if the PR was merged before
+this run attempted anything.
 
 **Readback guard.** Do not try to re-prove the merge with
 `git merge-base --is-ancestor <head_sha> origin/<base>`. A squash or rebase merge writes a
@@ -1232,9 +1198,10 @@ Whatever the readback says, **never force-push and never reset the user's branch
 path.** The merge is already landed on the server; there is nothing here that a rewrite of
 local history can fix, and plenty it can destroy.
 
-**Remote-branch reconciliation.** The `gh pr merge` that failed carried `--delete-branch`,
-and the merge half of it succeeded. The delete half may not have. Find out rather than
-assume:
+**Remote-branch reconciliation.** When the `gh pr merge` that failed carried
+`--delete-branch` (its `DELETE_FLAG` line), the merge half of it succeeded and the delete
+half may not have. With `DELETE_FLAG=none` the branch was kept on purpose: skip this.
+Otherwise find out rather than assume:
 
 ```bash
 REPO='<REPO>'; PR_NUMBER='<PR_NUMBER>'   # from Step 1's TARGET line
@@ -1278,20 +1245,20 @@ Identify candidates: a worktree is stale if (a) it is checked out on the base br
 
 Then continue to §4a-release.
 
-**If the readback says `WAIT`:** auto-merge is armed or the PR is in a merge queue. The
+**If the readback says `WAIT`:** someone else armed auto-merge or queued the PR. The
 open state is expected — go to §4a.
 
 **If the readback says `CLOSED`:** PR was closed without merging. **STOP.**
 
 **Hard rule: never call `gh pr merge` again after `MERGED`, `WAIT` or a direct attempt**,
-and never for an unknown state. Server state is authoritative. No `--admin` bypass. (The
-disarm block's `gh pr merge --disable-auto` cancels a request; it never merges.)
+and never for an unknown state. Server state is authoritative. No `--admin` bypass.
 
 ### 4a: Merge queue detection and messaging
 
-The readback said `WAIT`. If `QUEUE` is not `none`, the PR is in a **merge queue** —
-record `MERGE_PATH=queue` (only when a queue entry was actually observed; an armed
-auto-merge alone is `MERGE_PATH=auto`). Tell the user:
+The readback said `WAIT`: someone else armed auto-merge or queued the PR, which this
+skill never does. If `QUEUE` is not `none`, the PR is in a **merge queue** — record
+`MERGE_PATH=queue` (only when a queue entry was actually observed; an armed auto-merge
+alone is `MERGE_PATH=auto`). Tell the user which one you see, and for a queue:
 
 "Your repo uses a merge queue — that means GitHub will run CI one more time on the final merge commit before it actually merges. This is a good thing (it catches last-minute conflicts), but it means we wait. I'll keep checking until it goes through."
 
@@ -1312,10 +1279,7 @@ Poll every 30 seconds, up to 30 minutes. Show a progress message every 2 minutes
   Never re-arm or merge it from here.
 - `HEAD_CHANGED`, `BASE_CHANGED`, `CLOSED`, `UNKNOWN`: **STOP** as dispatched above.
 
-If timeout (30 min): run the disarm block, then **STOP.** "The merge queue has been processing for 30 minutes. Something might be stuck — check the GitHub Actions tab and the merge queue page. I took the PR out of the queue and turned auto-merge off, so nothing lands without a fresh `/land-and-deploy`." If the disarm block printed `DISARM_FAILED`, say instead — first and loudly — that the request is **still armed** and can merge later on its own.
-
-`HEAD_CHANGED` or `BASE_CHANGED` while waiting: run the disarm block (the readback prints
-`DISARM_REQUIRED`), then **STOP** as dispatched above.
+If timeout (30 min): **STOP.** "The merge queue has been processing for 30 minutes. Something might be stuck — check the GitHub Actions tab and the merge queue page. The request was not mine, so I left it as it is: it can still merge later on its own." Never cancel, dequeue or replay it from here.
 
 ### 4a-release: Tag and release the merged version
 

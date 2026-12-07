@@ -44,7 +44,7 @@ operation targeting a file outside the allowed path will be **blocked** (not
 just warned).
 
 **Where this is enforced.** The block is a Claude Code `PreToolUse` hook.
-Cursor, Kiro and Codex install the same skill, but the hook is not guaranteed
+Cursor and Kiro install the same skill, but the hook is not guaranteed
 to run there; outside Claude Code `/freeze` is instruction-only. On those
 hosts, tell the user the boundary is advisory: you will keep your own edits
 inside it, but nothing blocks an edit that lands outside.
@@ -55,6 +55,13 @@ Copilot CLI is the exception. When the configuration payload is installed
 check on every edit, and it blocks only while a freeze directory is set: after
 `/unfreeze`, or before `/freeze` is ever run, every edit goes through. Without
 the configuration payload it is instruction-only there as well.
+
+Codex CLI runs the check too, from `~/.codex/hooks.json` (configuration payload,
+skills under `~/.agents/skills`), on every `apply_patch`: each file the patch
+adds, updates, deletes or moves to must be inside the boundary, and a patch it
+cannot read is blocked while a boundary is set. Shell commands are not checked
+there. Codex runs a new hook only after the user trusts it at its startup prompt
+or in `/hooks`.
 
 ## Setup
 

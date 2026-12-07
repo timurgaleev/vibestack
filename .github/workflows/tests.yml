@@ -28,6 +28,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         suite:
           - test-hooks.sh
+          - test-careful-replay.sh
           - test-render-skill.sh
           - test-source-lint.sh
           - test-skill-size.sh
@@ -337,9 +338,6 @@ jobs:
           files=()
           for f in bin/* lib/*.sh skills/*/bin/*.sh scripts/*.sh; do
             [ -f "$f" ] || continue
-            # The two hook scripts get their inline disables with the hook
-            # coverage work; until then they are not linted here.
-            case "$f" in skills/careful/bin/check-careful.sh|skills/freeze/bin/check-freeze.sh) continue ;; esac
             head -n1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
           done
           status=0
