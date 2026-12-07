@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.62.2 — 2026-12-07
+
+### Fixed
+
+- `/ship` now loads after a plain `./install` or `git pull && ./install`, not
+  only after `./install --with-config`. 1.62.1 set the override that turns off
+  Claude Code's built-in `/ship` only in the configuration phase, so the default
+  install on a second machine still left the pack's `/ship` hidden. Every
+  user-scope install that lands the Claude skills now sets
+  `skillOverrides.ship-local` to `off` in `~/.claude/settings.json` when it is
+  not set. A value you chose is kept, and the install reports it, including one
+  in `settings.local.json`. `./uninstall` removes the key only if the install
+  wrote it. A project-scope install leaves the user settings alone and prints
+  the line to add.
+
 ## 1.62.1 — 2026-12-07
 
 ### Fixed
