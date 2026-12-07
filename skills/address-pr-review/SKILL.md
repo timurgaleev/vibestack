@@ -434,7 +434,9 @@ case "$PR" in ''|*[!0-9]*) echo "PR must be the PR number"; exit 1 ;; esac
 case "$OBSERVED" in ''|*[!0-9a-f]*) echo "OBSERVED must be the SHA R1 printed"; exit 1 ;; esac
 BASE=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
-if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then HEAD_REF="refs/pr-rebase/pr-$PR"; else HEAD_REF="origin/$HEAD_BRANCH"; fi
+# A fork's tree must not run hooks the repository config points at tracked files.
+NOHOOKS=()
+if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then HEAD_REF="refs/pr-rebase/pr-$PR"; NOHOOKS=(-c core.hooksPath=/dev/null); else HEAD_REF="origin/$HEAD_BRANCH"; fi
 MERGE_BASE=$(git merge-base "origin/$BASE" "$HEAD_REF")
 OLD_HEAD=$(git rev-parse "$HEAD_REF")
 [ "$OLD_HEAD" = "$OBSERVED" ] || { echo "PR moved since R1 ($OBSERVED -> $OLD_HEAD): stop and re-read it"; exit 1; }
@@ -442,9 +444,9 @@ OLD_HEAD=$(git rev-parse "$HEAD_REF")
 EXISTING=$(git rev-parse -q --verify "refs/heads/pr-rebase/$HEAD_BRANCH")
 [ -z "$EXISTING" ] || [ "$EXISTING" = "$OBSERVED" ] \
   || { echo "pr-rebase/$HEAD_BRANCH already exists at $EXISTING: inspect it and delete it yourself before rerunning"; exit 1; }
-git switch -C "pr-rebase/$HEAD_BRANCH" "$OBSERVED" || { echo "switching to pr-rebase/$HEAD_BRANCH failed; stop here"; exit 1; }
+git "${NOHOOKS[@]}" switch -C "pr-rebase/$HEAD_BRANCH" "$OBSERVED" || { echo "switching to pr-rebase/$HEAD_BRANCH failed; stop here"; exit 1; }
 [ "$(git branch --show-current)" = "pr-rebase/$HEAD_BRANCH" ] || { echo "not on pr-rebase/$HEAD_BRANCH; stop here"; exit 1; }
-git rebase "origin/$BASE"
+git "${NOHOOKS[@]}" rebase "origin/$BASE"
 ```
 
 A merge commit in the PR's range (the author merged the base once and resolved a
@@ -458,7 +460,8 @@ For a cross-repository PR, the fork rule in Step 1 holds: read the diff, never
 run its tests, scripts or hooks locally while credentials are present, and leave
 the test run to CI on the pushed branch.
 
-Resolve conflicts by the PR's intent, not by the base's. Keep the author's commits
+Resolve conflicts by the PR's intent, not by the base's; for a fork PR, continue
+with `git -c core.hooksPath=/dev/null rebase --continue`. Keep the author's commits
 as theirs; your fixes are separate commits on top. Then prove the rebase lost
 nothing:
 
@@ -482,20 +485,25 @@ the result yourself.
 Agreeing to REBASE is not agreeing to rewrite the remote branch. After R4, show
 the push target (repository, branch, `OBSERVED` and the new head) and ask again
 (AskUserQuestion) before this block runs; an unattended session stops here with
-the rebased branch local.
+the rebased branch local. Replace `<APPROVED>` with the new head SHA the user
+approved: the block pushes that commit and nothing else.
 
 ```bash
 PR='<PR>'; OBSERVED='<OBSERVED>'
 case "$PR" in ''|*[!0-9]*) echo "PR must be the PR number"; exit 1 ;; esac
 case "$OBSERVED" in ''|*[!0-9a-f]*) echo "OBSERVED must be the SHA R1 printed"; exit 1 ;; esac
+APPROVED='<APPROVED>'
+case "$APPROVED" in ''|*[!0-9a-f]*) echo "APPROVED must be the new head SHA the user approved"; exit 1 ;; esac
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
+[ "$(git branch --show-current)" = "pr-rebase/$HEAD_BRANCH" ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse "$APPROVED")" ] \
+  || { echo "HEAD is not the approved pr-rebase/$HEAD_BRANCH commit; show the new head and ask again"; exit 1; }
 if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then
   FORK=$(gh pr view "$PR" --json headRepositoryOwner,headRepository -q '.headRepositoryOwner.login + "/" + .headRepository.name')
   HOST=$(gh pr view "$PR" --json url -q .url | sed -n 's#^https://\([^/]*\)/.*#\1#p')
   [ -n "$HOST" ] || { echo "could not read the PR host; stop here"; exit 1; }
-  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" "https://$HOST/$FORK.git" "HEAD:$HEAD_BRANCH"
+  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" "https://$HOST/$FORK.git" "$APPROVED:refs/heads/$HEAD_BRANCH"
 else
-  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" origin "HEAD:$HEAD_BRANCH"
+  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" origin "$APPROVED:refs/heads/$HEAD_BRANCH"
 fi
 ```
 
