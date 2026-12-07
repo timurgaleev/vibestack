@@ -10,13 +10,15 @@ Every production client that accepts a test `BASE_URL` override MUST fail closed
 - **Reject (throw before sending any request):** `https://*`, `http://0.0.0.0:*`, loopback URLs carrying embedded userinfo before `@`, `http://127.0.0.1.example.com`, `http://169.254.169.254`, or any public/private non-loopback IP/hostname.
 - **Redirects:** turn off automatic redirect following in the client under test, or check every redirect target against the same rule; a twin or misrouted loopback service that answers `302` to a public host otherwise walks the request past the guard.
 
+The rule covers the override the tests use; a production setting for a regional or self-hosted endpoint is a separate variable with its own validation.
+
 This blocks credential exfiltration if an environment variable is misconfigured in production and prevents accidental calls to live external APIs during tests.
 
 ## 2. Ephemeral Port Binding & Response-Time Clock
 
 - **Always bind `127.0.0.1:0`:** Let the OS kernel allocate an unused ephemeral port so parallel test shards and concurrent agents never collide. Print `TWIN_READY service=<name> url=http://127.0.0.1:<port>` once listening.
 - **Idle-exit deadline:** Arm a resettable idle timer (e.g., 30s) inside every twin process so a crashed driver never orphans a background server.
-- **Response-time clock for `Retry-After` HTTP-date headers:** HTTP-date headers (`Wed, 02 Dec 2026 20:00:02 GMT`) have 1-second resolution. Never pre-compute a `Retry-After` timestamp before the test or sync starts — by the time the request reaches the twin, the second boundary can roll over and flake backoff assertions. Always compute relative HTTP-date headers **inside the twin response handler** at response time (for example `new Date(Date.now() + 1000).toUTCString()`).
+- **Response-time clock for `Retry-After` HTTP-date headers:** HTTP-date headers (`Wed, 02 Dec 2026 20:00:02 GMT`) have 1-second resolution. Never pre-compute a `Retry-After` timestamp before the test or sync starts — by the time the request reaches the twin, the second boundary can roll over and flake backoff assertions. Always compute relative HTTP-date headers **inside the twin response handler** at response time, rounded up to the next whole second (for example `new Date(Math.ceil((Date.now() + 1000) / 1000) * 1000).toUTCString()`); plain `toUTCString()` truncates the milliseconds and can advertise a retry that is already due. Integer `Retry-After` seconds avoid the clock entirely.
 
 ## 3. Provider Routing Recipes
 
