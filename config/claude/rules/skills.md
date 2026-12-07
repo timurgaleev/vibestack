@@ -27,6 +27,7 @@ investigate before fixing. Then run the implementation and review skills.
 | Address PR review threads and failing CI | `/address-pr-review` |
 | Audit security | `/cso` |
 | QA a running web app | `/qa` (fixes), `/qa-only` (report) |
+| Integration-test external APIs, webhooks or AWS calls without live keys | `/digital-twin` |
 | Measure page performance | `/benchmark` |
 | Drive a browser, scrape a page, pair a remote agent | `/browse`, `/scrape`, `/open-browser`, `/pair-agent` |
 | Use logged-in browser cookies | `/connect-chrome`, `/setup-browser-cookies` |
