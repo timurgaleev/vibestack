@@ -16,6 +16,9 @@
 # ask-tier and intentionally so: /guard runs both, and a boundary that fails
 # open is not a boundary.
 set -euo pipefail
+# bash 5.2+ writes a heredoc or here-string under 64 KiB into a pipe and can hang
+# on a small macOS pipe; compat 5.0 keeps the temp file (test/test-heredoc-compat.sh).
+[ "${BASH_VERSINFO[0]}" -lt 5 ] || BASH_COMPAT=50
 
 # Deny-tier backstop: any unexpected non-zero exit (a failing pipeline under
 # set -e, an unreadable state file, a deleted cwd) would otherwise end with no
