@@ -295,6 +295,17 @@ for target in "${TARGETS[@]}"; do
   total_not_empty=$((total_not_empty + not_empty))
 done
 
+# Install turned off Claude Code's built-in /ship so the pack's could load; with
+# the pack's /ship gone, give the built-in back. Only what install wrote.
+case " ${TARGETS[*]} " in
+  *" claude "*)
+    if [ "$SCOPE" = "user" ] && [ -f "$REPO_DIR/lib/ship-override.sh" ]; then
+      # shellcheck source=lib/ship-override.sh
+      . "$REPO_DIR/lib/ship-override.sh"
+      ship_override_revert
+    fi ;;
+esac
+
 echo ""
 echo "Skills total: $total_removed processed across ${#TARGETS[@]} target(s), $total_not_found already absent, $total_not_empty kept (had user files)"
 
