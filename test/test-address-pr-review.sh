@@ -95,6 +95,15 @@ KEEP="$(G -C "$TMP/w" rev-parse pr-rebase/feat)"
 (cd "$TMP/w" && PATH="$TMP/bin:$PATH" bash -c "$(rblock '### R4' 1 "$OBS")") >/dev/null 2>&1
 [ "$(G -C "$TMP/w" rev-parse pr-rebase/feat)" = "$KEEP" ] && ok "R4 refuses to reuse a pr-rebase branch holding other commits" \
   || no "R4 overwrites a pr-rebase branch holding other commits"
+# pr-rebase/feat sits at the observed head but is checked out in another
+# worktree, so the switch fails while the session is on unrelated work.
+G -C "$TMP/w" branch -q -f pr-rebase/feat "$OBS" && G -C "$TMP/w" worktree add -q "$TMP/other" pr-rebase/feat \
+  && G -C "$TMP/w" commit -q --allow-empty -m base2 && G -C "$TMP/w" push -q origin main && G -C "$TMP/w" fetch -q origin \
+  && G -C "$TMP/w" switch -q -c work main~1 && G -C "$TMP/w" commit -q --allow-empty -m 'unrelated work'
+WORK="$(G -C "$TMP/w" rev-parse work)"
+(cd "$TMP/w" && PATH="$TMP/bin:$PATH" bash -c "$(rblock '### R4' 1 "$OBS")") >/dev/null 2>&1
+[ "$(G -C "$TMP/w" rev-parse work)" = "$WORK" ] && ok "R4 stops when the switch fails instead of rebasing the current branch" \
+  || no "R4 rebases the checked-out branch after a failed switch"
 
 echo
 echo "pass=$pass fail=$fail"

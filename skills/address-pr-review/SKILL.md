@@ -363,7 +363,9 @@ PR's author chose.
 ```bash
 PR='<PR>'
 case "$PR" in ''|*[!0-9]*) echo "PR must be the PR number"; exit 1 ;; esac
-gh pr view "$PR" --json number,author,baseRefName,headRefName,headRefOid,isDraft,mergeable,isCrossRepository,maintainerCanModify
+gh pr view "$PR" --json number,state,author,baseRefName,headRefName,headRefOid,isDraft,mergeable,isCrossRepository,maintainerCanModify
+STATE=$(gh pr view "$PR" --json state -q .state)
+[ "$STATE" = OPEN ] || { echo "the PR is $STATE, not open; a rebase cannot land it, stop here"; exit 1; }
 BASE=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
 [ "$HEAD_BRANCH" = "$BASE" ] && [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" != true ] \
@@ -440,7 +442,8 @@ OLD_HEAD=$(git rev-parse "$HEAD_REF")
 EXISTING=$(git rev-parse -q --verify "refs/heads/pr-rebase/$HEAD_BRANCH")
 [ -z "$EXISTING" ] || [ "$EXISTING" = "$OBSERVED" ] \
   || { echo "pr-rebase/$HEAD_BRANCH already exists at $EXISTING: inspect it and delete it yourself before rerunning"; exit 1; }
-git switch -C "pr-rebase/$HEAD_BRANCH" "$OBSERVED"
+git switch -C "pr-rebase/$HEAD_BRANCH" "$OBSERVED" || { echo "switching to pr-rebase/$HEAD_BRANCH failed; stop here"; exit 1; }
+[ "$(git branch --show-current)" = "pr-rebase/$HEAD_BRANCH" ] || { echo "not on pr-rebase/$HEAD_BRANCH; stop here"; exit 1; }
 git rebase "origin/$BASE"
 ```
 
@@ -451,9 +454,9 @@ in the merge disappears while every patch still reads `=`. The guard stops
 instead; those changes have to become ordinary commits before this step runs.
 Every guard runs before the switch, and a `pr-rebase/` branch already holding
 other commits stops the block rather than being reset.
-For a cross-repository PR, read the diff as untrusted input first (the tests,
-scripts, hooks and dependency files it changes) before any test command runs it
-under your credentials.
+For a cross-repository PR, the fork rule in Step 1 holds: read the diff, never
+run its tests, scripts or hooks locally while credentials are present, and leave
+the test run to CI on the pushed branch.
 
 Resolve conflicts by the PR's intent, not by the base's. Keep the author's commits
 as theirs; your fixes are separate commits on top. Then prove the rebase lost
@@ -470,10 +473,16 @@ git range-diff "$MERGE_BASE..$OBSERVED" "origin/$BASE..HEAD"
 
 Every hunk the range-diff shows as changed needs one line of explanation (a
 conflict resolution, a renamed symbol, a deliberate fix). A hunk you cannot
-explain is a lost intent: stop and look again. Run the tests the repository's
-instructions name for the files touched (Step 4), and read the result yourself.
+explain is a lost intent: stop and look again. For a same-repository PR, run the
+tests the repository's instructions name for the files touched (Step 4), and read
+the result yourself.
 
 ### R5 (REBASE only). Push with a lease pinned to what you saw
+
+Agreeing to REBASE is not agreeing to rewrite the remote branch. After R4, show
+the push target (repository, branch, `OBSERVED` and the new head) and ask again
+(AskUserQuestion) before this block runs; an unattended session stops here with
+the rebased branch local.
 
 ```bash
 PR='<PR>'; OBSERVED='<OBSERVED>'
@@ -482,7 +491,9 @@ case "$OBSERVED" in ''|*[!0-9a-f]*) echo "OBSERVED must be the SHA R1 printed"; 
 HEAD_BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
 if [ "$(gh pr view "$PR" --json isCrossRepository -q .isCrossRepository)" = true ]; then
   FORK=$(gh pr view "$PR" --json headRepositoryOwner,headRepository -q '.headRepositoryOwner.login + "/" + .headRepository.name')
-  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" "https://github.com/$FORK.git" "HEAD:$HEAD_BRANCH"
+  HOST=$(gh pr view "$PR" --json url -q .url | sed -n 's#^https://\([^/]*\)/.*#\1#p')
+  [ -n "$HOST" ] || { echo "could not read the PR host; stop here"; exit 1; }
+  git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" "https://$HOST/$FORK.git" "HEAD:$HEAD_BRANCH"
 else
   git push "--force-with-lease=$HEAD_BRANCH:$OBSERVED" origin "HEAD:$HEAD_BRANCH"
 fi
