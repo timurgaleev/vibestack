@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.60.0 — 2026-12-07
+
+### Added
+
+- `/careful` and `/freeze` run as Codex CLI hooks from the configuration
+  payload, on every Bash command and every `apply_patch`. Codex hooks cannot
+  ask, so a command `/careful` would ask about is blocked there with a reason to
+  stop and ask the user; a freeze boundary with its hook missing denies.
+- `/careful` reads each statement of a compound command on its own, behind
+  `sudo`, `env`, `xargs`, `bash -c '...'` or a `trap`, and covers far more
+  deletes: S3 and KMS deletions, ECR batch deletes, RDS deletion protection off,
+  `cdk`/`sam`/`eksctl`/`pulumi`/`serverless` teardown, database resets,
+  `git filter-branch`, `git worktree remove --force`, and `rm`, `find -delete`,
+  `rsync --delete`, `shred` and `unlink` outside the session folder.
+- The deny tier now covers recursive deletes of system and personal folders
+  (also as one target among several, `rm -rf tests/ ~/`), forced pushes to
+  `main` or `master` in any shape, and whole-disk writes (`dd of=/dev/sda`,
+  `mkfs`, `wipefs`, `diskutil eraseDisk`).
+- `test/test-careful-replay.sh` replays 134 labelled commands through the hook:
+  destructive commands from public incident reports, each beside a harmless
+  near-twin, plus cloud teardown rows and the temp cleanup the skills run.
+
+### Changed
+
+- `/land-and-deploy` merges the PR directly and stops when the base branch uses
+  a merge queue, instead of arming auto-merge. A merge its own command queued
+  or armed is reported as such, not waited on as someone else's.
+- `/land-and-deploy` keeps a head branch that is `main`, the default branch, a
+  fork's branch or another open PR's base, rather than deleting it after merge.
+- CI lints `check-careful.sh` and `check-freeze.sh` with shellcheck.
+
+### Fixed
+
+- `/careful` passes the pack's own temp and state cleanup: a variable assigned
+  once from `mktemp` (or `$TMPDIR`), followed through simple reassignments,
+  `find` of the temp folder narrowed by a fixed `-name`, scratch worktree
+  removal, and `rm -f` of the pack's state files. Reassigned or unset
+  variables, `..` and symlinked folders still ask.
+- `/careful` no longer treats a mktemp value with anything after the
+  substitution, a `${NAME:=...}` default or `${T/pat/}` as scratch, and reads
+  the targets of `find -exec rm`, also inside `bash -c`.
+- A relative delete after a `cd` out of the session folder now asks.
+- A resource or stack named `plan` no longer passes as `terraform plan`.
+- `/careful` asks, and `/freeze` denies while a boundary is set, when the hook
+  cannot read the command, as under older bash with no writable temp folder.
+- A `tail -f` no longer reads as a force push, and SQL `DROP` asks only when a
+  SQL client runs it.
+
 ## 1.59.0 — 2026-12-06
 
 ### Added
