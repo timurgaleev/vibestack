@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.62.0 — 2026-12-07
+
+### Added
+
+- `/digital-twin` builds integration tests for external APIs, webhooks and AWS
+  calls that run against local fakes instead of live keys. It picks the cheapest
+  faithful fake first (LocalStack, moto or `sam local` for Lambda and AWS, then a
+  vendor simulator, a spec-driven proxy, synthetic cassettes, and only last a
+  small hand-written twin). The client under test refuses any non-loopback test
+  override and any redirect off loopback, the suite fails when the twin endpoint
+  is unset, each scenario asserts its own request delta (zero where nothing may
+  be sent), and twins reject off-contract requests with RFC 9457 problems.
+  Amazon Connect, Lex and Bedrock behavior is never faked; it goes in
+  `no_claim` with a live smoke check. The skill is done only when the suite ran
+  through `vibe-evidence` and the ledger reports `READY at tree <hash>`.
+
+### Changed
+
+- The skills routing rule, the `/vibe` router, the README, `docs/skills.md`, the
+  compatibility audit and the skill map list 63 commands, including
+  `/digital-twin`.
+
 ## 1.61.0 — 2026-12-07
 
 ### Added

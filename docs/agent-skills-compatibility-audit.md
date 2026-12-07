@@ -2,10 +2,10 @@
 
 **Generated:** 2026-05-09 (Day 0 Track A of v1.4.0 multi-target install)
 **Track B verified:** 2026-05-09 (Cursor 2026.05.07-42ddaca, Kiro CLI 2.2.2)
-**Skills audited:** 62. `/spec` reads the Claude-Code `CLAUDE_PLAN_FILE` env var for plan-mode detection and degrades to "inactive" when absent.
+**Skills audited:** 63. `/spec` reads the Claude-Code `CLAUDE_PLAN_FILE` env var for plan-mode detection and degrades to "inactive" when absent.
 **Spec reference:** [agentskills.io/specification](https://agentskills.io/specification)
 
-This audit verifies vibestack's 62 skills against the Agent Skills open standard,
+This audit verifies vibestack's 63 skills against the Agent Skills open standard,
 which Claude Code, Cursor (`~/.cursor/skills/`), and Kiro (`~/.kiro/skills/`) all
 implement. The spec standardizes the SKILL.md **file shape** — frontmatter +
 markdown body. It does **not** standardize runtime behavior (hooks, env vars,
@@ -21,7 +21,7 @@ Codex-specific unknowns: invocation is `$name` inside a message, or implicit fro
 the `description`, rather than `/name`,
 and Codex caps its initial skill list at 2% of the context window (or 8,000
 chars), shortening descriptions and possibly omitting skills beyond that — with
-62 skills, some may not surface in the initial list.
+63 skills, some may not surface in the initial list.
 
 **Codex hooks (careful, freeze, guard) — verified live on codex-cli 0.172.0.**
 The configuration payload ships `~/.codex/hooks.json`: `PreToolUse` on `Bash`
@@ -73,17 +73,17 @@ results are in the new "Track B — Empirical Verification" section near the end
 
 | Audit dimension | Pass/Fail | Skills affected |
 |---|---|---|
-| Required `name` field present | 62/62 PASS | — |
-| `name` matches directory basename | 62/62 PASS | — |
-| Required `description` field present | 62/62 PASS | — |
-| Description ≤ 1024 chars (spec limit) | 62/62 PASS | — |
-| YAML frontmatter parseable | 62/62 PASS | — |
+| Required `name` field present | 63/63 PASS | — |
+| `name` matches directory basename | 63/63 PASS | — |
+| Required `description` field present | 63/63 PASS | — |
+| Description ≤ 1024 chars (spec limit) | 63/63 PASS | — |
+| YAML frontmatter parseable | 63/63 PASS | — |
 | Skills with `hooks:` (Claude-Code-specific) | 4 skills | careful, freeze, guard, investigate |
-| Skills using `${CLAUDE_SKILL_DIR}` substitution | 62 skills | Every skill: each `SKILL.md` opens with the compaction re-anchor note, which names `${CLAUDE_SKILL_DIR}/SKILL.md`. Beyond that note, 35 reach files through the token: address-pr-review, autoplan, benchmark, browse, canary, careful, connect-chrome, design-consultation, design-html, design-review, design-shotgun, devex-review, diagram, document-release, freeze, guard, investigate, land-and-deploy, make-pdf, office-hours, open-browser, pair-agent, plan-ceo-review, plan-devex-review, plan-eng-review, qa, qa-only, review, scrape, setup-browser-cookies, ship, skillify, telegram, unfreeze, vibe. Twenty-three of those carry it for a path in their own SKILL.md (the plan reviews and `autoplan` read sibling skills through it, `review` its checklists and specialists, `document-release` the review skill's TODOS format, `vibe` resolves its skills index, `open-browser` its bundled extension, `diagram` its offline renderer, `skillify` the browse launcher, `unfreeze` the freeze skill's state script, `address-pr-review` and `telegram` their own `bin/` scripts); the other 12 inherit it from the `browse-detect` / `browse-setup` snippets' `../browse/bin/vibe-browse` reference. |
+| Skills using `${CLAUDE_SKILL_DIR}` substitution | 63 skills | Every skill: each `SKILL.md` opens with the compaction re-anchor note, which names `${CLAUDE_SKILL_DIR}/SKILL.md`. Beyond that note, 36 reach files through the token: address-pr-review, autoplan, benchmark, browse, canary, careful, connect-chrome, design-consultation, design-html, design-review, design-shotgun, devex-review, diagram, digital-twin, document-release, freeze, guard, investigate, land-and-deploy, make-pdf, office-hours, open-browser, pair-agent, plan-ceo-review, plan-devex-review, plan-eng-review, qa, qa-only, review, scrape, setup-browser-cookies, ship, skillify, telegram, unfreeze, vibe. Twenty-four of those carry it for a path in their own SKILL.md (the plan reviews and `autoplan` read sibling skills through it, `review` its checklists and specialists, `document-release` the review skill's TODOS format, `vibe` resolves its skills index, `open-browser` its bundled extension, `diagram` its offline renderer, `digital-twin` its references, `skillify` the browse launcher, `unfreeze` the freeze skill's state script, `address-pr-review` and `telegram` their own `bin/` scripts); the other 12 inherit it from the `browse-detect` / `browse-setup` snippets' `../browse/bin/vibe-browse` reference. |
 | Skills reading `CLAUDE_PLAN_FILE` (Claude-Code plan-mode) | 1 skill | spec (degrades to "inactive" when unset) |
 | Skills needing the full browse daemon | 4 skills | browse family: browse, open-browser, pair-agent, setup-browser-cookies. The daemon source ships under `browse/` and `./install` prepares it; it runs on bun and fetches Chromium on first use. **NOTE:** `design-review` now uses the **bundled** stateless Playwright shim (`skills/browse/runtime/vibe-browse.mjs`, needs Node ≥18; self-installs Chromium on first use). It degrades to text-only if Node/Playwright is absent, so it is not counted here. |
 | Skills using `Agent` tool (Claude-specific subagent dispatch) | ~15 skills | autoplan, cso, design-*, etc. |
-| Skills using `AskUserQuestion` (Claude-specific) | ~62 skills | most of the pack |
+| Skills using `AskUserQuestion` (Claude-specific) | ~63 skills | most of the pack |
 | Skills with `disable-model-invocation: true` (typed-only) | 1 skill | vibe-upgrade. Claude Code honors the key; Codex and Kiro ignore it, so there the model can still invoke it, and the `/vibe` router's "type `/name`" row is the remaining guard. land-and-deploy runs on an explicit request to land a specific PR; its own readiness gate asks before the merge. |
 
 The `${CLAUDE_SKILL_DIR}` row above and the matrix column below are derived
@@ -107,7 +107,7 @@ rm -rf "$tmp"
 `${CLAUDE_SKILL_DIR:-fallback}` form with the skill's concrete install path in
 every target, so an installed skill does not depend on the host expanding it.
 
-**Verdict:** All 62 skills are **spec-compliant for file shape**. Cross-target
+**Verdict:** All 63 skills are **spec-compliant for file shape**. Cross-target
 install is safe to ship. **Behavioral parity is partial**, gated on Day 0 Track B
 runtime verification (manual, requires Cursor/Kiro running on the user's machine).
 
@@ -138,6 +138,7 @@ runtime verification (manual, requires Cursor/Kiro running on the user's machine
 | design-shotgun | — | yes | yes | full / instr-only / instr-only |
 | devex-review | — | yes | — | full / full / full |
 | diagram | — | yes | — | full / full / full |
+| digital-twin | — | yes | — | full / full / full |
 | document-generate | — | — | — | full / full / full |
 | document-release | — | yes | yes | full / instr-only / instr-only |
 | freeze | yes | yes | — | full / soft / soft (Track B verified 2026-05-09) |
@@ -189,7 +190,7 @@ runtime verification (manual, requires Cursor/Kiro running on the user's machine
 
 ## Findings
 
-### F1 — All 62 skills are spec-compliant on file shape (PASS)
+### F1 — All 63 skills are spec-compliant on file shape (PASS)
 
 Every skill has a parseable YAML frontmatter block, a required `name` matching
 its directory basename, a required `description` under the spec's 1024-char
@@ -220,8 +221,8 @@ resolves) or in some other layout.
 
 ### F3 — every skill uses `${CLAUDE_SKILL_DIR}` substitution
 
-All 62 name the token in the compaction re-anchor note at the top of their
-`SKILL.md`. Beyond that note, 35 reach files through it. Twenty-three of those
+All 63 name the token in the compaction re-anchor note at the top of their
+`SKILL.md`. Beyond that note, 36 reach files through it. Twenty-four of those
 name it for a path in their own SKILL.md: `careful`, `freeze`, `guard`
 and `investigate` use it in `hooks:` commands; `address-pr-review`, `make-pdf`,
 `ship` and `telegram` use it in their bodies to reach their own `bin/` and a
@@ -230,7 +231,8 @@ sibling skill's sub-doc; `autoplan` and the plan reviews read sibling skills,
 TODOS format, and `unfreeze` the freeze skill's state script; `browse`,
 `design-html`, `pair-agent`, `setup-browser-cookies` and `skillify` use it to
 reach the browse runtime directly; `diagram` resolves its vendored offline
-renderer, `open-browser` its bundled extension, and `vibe` its skills index. The
+renderer, `digital-twin` its references, `open-browser` its bundled extension,
+and `vibe` its skills index. The
 other 12 — `benchmark`, `canary`, `connect-chrome`, `design-consultation`,
 `design-review`, `design-shotgun`, `devex-review`, `land-and-deploy`,
 `office-hours`, `qa`, `qa-only`, `scrape` — name no path through the token
@@ -290,7 +292,7 @@ Direct quotes:
   installed Kiro skills at `/Users/timurgaleev/.kiro/skills/office-hours/SKILL.md`."_
 
 Verdict: **all 46 skills the pack shipped on 2026-05-09 were discoverable in
-both targets.** No source-file changes required. The pack ships 62 skills today;
+both targets.** No source-file changes required. The pack ships 63 skills today;
 Track B has not been re-run since, and every count in this section is the count
 as it stood on that date.
 

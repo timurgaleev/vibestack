@@ -187,6 +187,15 @@ Triggers: `qa report`, `qa only`, `find bugs`
 
 ---
 
+### `/digital-twin`
+Integration tests for external APIs, webhooks and AWS calls, run against contract-checked local fakes instead of live keys.
+
+Picks the cheapest faithful fake first: LocalStack, moto or `sam local` for Lambda and AWS calls, then a vendor simulator, a spec-driven proxy, recorded synthetic cassettes, and only last a small hand-written twin. The client under test must refuse any non-loopback base URL, each twin rejects off-contract requests with RFC 9457 problems (422 or 501), and every scenario asserts the twin was actually reached. Amazon Connect, Lex and Bedrock behavior is never faked; it goes in `no_claim` with a live smoke check. Done only when the suite ran through `vibe-evidence` and the ledger reports `READY at tree <hash>`; the report names what the twins do not prove.
+
+Triggers: `digital twin`, `e2e test for api`, `tests without a live key`, `integration test a lambda without live keys`
+
+---
+
 ### `/canary`
 Canary deploy health check.
 

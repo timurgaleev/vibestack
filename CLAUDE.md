@@ -438,6 +438,8 @@ double-bump.
 - [ ] README skills table updated
 - [ ] `docs/skills.md` entry added (the full per-skill reference)
 - [ ] `skills/vibe/SKILL.md` router updated so the skill is reachable by name
+- [ ] Routing row added in `config/claude/rules/skills.md` and the command count
+      in `docs/assets/skill-map.svg` updated
 - [ ] `./install` runs without errors
 - [ ] `bash test/test-source-lint.sh`, `bash test/test-fresh-shell-vars.sh`,
       `bash test/test-untrusted-shell-text.sh`, `bash test/test-dispatch-flags.sh`
