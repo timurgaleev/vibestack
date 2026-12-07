@@ -974,18 +974,55 @@ test_install_skips_bun_tooling_below_floor() {
   assert_file_exists "$HOME/.claude/skills/office-hours/SKILL.md" || return 1
 }
 
-# A skills-only install cannot write the override that lets the pack's /ship load
-# past Claude Code's built-in one, so it must say how; once set, it stays quiet.
-test_install_notes_ship_override() {
+# Claude Code's built-in /ship hides the pack's unless skillOverrides.ship-local
+# is off, so the plain skills install (the documented update path) must set it,
+# keep the machine's own settings, and give it back on uninstall.
+ship_local() { # prints the ship-local value in ~/.claude/settings.json, or "absent"
+  python3 -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("skillOverrides") or {}).get("ship-local", "absent"))' "$HOME/.claude/settings.json" 2>/dev/null || echo "absent"
+}
+
+test_install_sets_ship_override() {
+  mkdir -p "$HOME/.claude"
+  printf '{"model":"mine","skillOverrides":{"their-skill":"off"}}\n' > "$HOME/.claude/settings.json"
+  "$INSTALL" --target=claude --yes < /dev/null >/dev/null 2>&1
+  assert_eq "off" "$(ship_local)" "skills-only install sets ship-local" || return 1
+  python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("model")=="mine" and d["skillOverrides"].get("their-skill")=="off" else 1)' "$HOME/.claude/settings.json" \
+    || { echo "    the machine's own settings did not survive" >&2; return 1; }
+  "$UNINSTALL" --target=claude < /dev/null >/dev/null 2>&1
+  assert_eq "absent" "$(ship_local)" "uninstall removes the ship-local it set" || return 1
+  python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("model")=="mine" and d["skillOverrides"]=={"their-skill":"off"} else 1)' "$HOME/.claude/settings.json" \
+    || { echo "    uninstall touched the machine's own settings" >&2; return 1; }
+}
+
+test_install_keeps_explicit_ship_choice() {
+  mkdir -p "$HOME/.claude"
+  printf '{"skillOverrides":{"ship-local":"on"}}\n' > "$HOME/.claude/settings.json"
   local out
   out=$("$INSTALL" --target=claude --yes < /dev/null 2>&1)
-  grep -q '"ship-local": "off"' <<<"$out" || { echo "    no ship override note without the setting" >&2; return 1; }
+  assert_eq "on" "$(ship_local)" "an explicit ship-local choice is kept" || return 1
+  grep -q 'sets skillOverrides.ship-local="on"' <<<"$out" || { echo "    no warning about the kept choice" >&2; return 1; }
+  "$UNINSTALL" --target=claude < /dev/null >/dev/null 2>&1
+  assert_eq "on" "$(ship_local)" "uninstall leaves a value it did not write" || return 1
+}
+
+test_install_keeps_null_ship_choice() {
   mkdir -p "$HOME/.claude"
-  printf '{"skillOverrides":{"ship-local":"off"}}\n' > "$HOME/.claude/settings.json"
-  out=$("$INSTALL" --target=claude --yes < /dev/null 2>&1)
-  if grep -q '"ship-local": "off"' <<<"$out"; then
-    echo "    ship override note printed although the setting is present" >&2; return 1
-  fi
+  printf '{"skillOverrides":{"ship-local":null}}\n' > "$HOME/.claude/settings.json"
+  "$INSTALL" --target=claude --yes < /dev/null >/dev/null 2>&1
+  assert_eq "None" "$(ship_local)" "an explicit null ship-local is kept" || return 1
+}
+
+test_project_install_leaves_user_settings() {
+  local proj out
+  proj=$(mktemp -d "$HOME/proj.XXXXXX")
+  out=$("$INSTALL" --scope=project --project-root="$proj" --target=claude --yes < /dev/null 2>&1)
+  assert_file_missing "$HOME/.claude/settings.json" || return 1
+  grep -q '"ship-local": "off"' <<<"$out" || { echo "    project install did not say how to load /ship" >&2; return 1; }
+}
+
+test_install_dry_run_leaves_settings() {
+  "$INSTALL" --target=claude --yes --dry-run < /dev/null >/dev/null 2>&1
+  assert_file_missing "$HOME/.claude/settings.json" || return 1
 }
 
 test_install_skips_bun_tooling_without_autoload_flags() {
@@ -1069,7 +1106,11 @@ run_test "uninstall --delete-state refuses a link to \$HOME"     test_uninstall_
 run_test "uninstall --delete-state refuses the current repo"    test_uninstall_delete_state_refuses_current_repo
 run_test "uninstall --delete-state leaves a relocated dir"      test_uninstall_delete_state_leaves_relocated_dir
 run_test "uninstall --delete-state removes ~/.vibestack"        test_uninstall_delete_state_removes_default_dir
-run_test "install notes the /ship override when it is missing"  test_install_notes_ship_override
+run_test "install sets ship-local off, uninstall gives it back" test_install_sets_ship_override
+run_test "install keeps an explicit ship-local choice"          test_install_keeps_explicit_ship_choice
+run_test "install --dry-run leaves settings.json alone"          test_install_dry_run_leaves_settings
+run_test "install keeps an explicit null ship-local"            test_install_keeps_null_ship_choice
+run_test "project-scope install leaves user settings alone"     test_project_install_leaves_user_settings
 run_test "install skips bun tooling below the floor"            test_install_skips_bun_tooling_below_floor
 run_test "install skips bun without autoload flags"             test_install_skips_bun_tooling_without_autoload_flags
 run_test "install accepts bun at the floor"                     test_install_accepts_bun_at_floor

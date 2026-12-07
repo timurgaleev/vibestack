@@ -1148,6 +1148,19 @@ copilot_hook_note() {
   esac
 }
 
+# Claude Code's built-in /ship hides the pack's unless skillOverrides.ship-local
+# is off. Set here, before the summary can exit on another target's failure, so a
+# claude target that landed always gets it. Project scope must not change the
+# user's global settings, so it only says what to add.
+if [ "${target_status[claude]:-}" = "ok" ]; then
+  # shellcheck source=lib/ship-override.sh
+  . "$REPO_DIR/lib/ship-override.sh"
+  if [ "$SCOPE" = "project" ]; then ship_override_apply --check
+  elif [ "$DRY_RUN" = "1" ]; then ship_override_apply --dry-run
+  else ship_override_apply
+  fi
+fi
+
 any_failed=0
 for t in "${TARGETS[@]}"; do
   [ "${target_status[$t]:-}" = "failed" ] && any_failed=1
@@ -1226,22 +1239,6 @@ if [ "$WITH_CONFIG" = "1" ]; then
   run_config_phase "${TARGETS[*]}" || CONFIG_RC=$?
 fi
 
-# Claude Code's built-in /ship keeps a user skill named ship from loading. Only
-# the configuration phase writes the override, so a skills-only or project-scope
-# install says how to turn it on instead of leaving /ship silently missing.
-ship_override_note() {
-  case " ${TARGETS[*]} " in *" claude "*) ;; *) return 0 ;; esac
-  local f
-  for f in "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" \
-           ${PROJECT_ROOT:+"$PROJECT_ROOT/.claude/settings.json" "$PROJECT_ROOT/.claude/settings.local.json"}; do
-    [ -f "$f" ] && python3 -I -c 'import json,sys; sys.exit(0 if (json.load(open(sys.argv[1])).get("skillOverrides") or {}).get("ship-local") == "off" else 1)' "$f" 2>/dev/null && return 0
-  done
-  echo ""
-  echo "  Note: Claude Code's built-in /ship hides this pack's /ship. Add"
-  echo "    \"skillOverrides\": { \"ship-local\": \"off\" }"
-  echo "  to ~/.claude/settings.json (./install --with-config does it), then restart Claude Code."
-}
-[ "$DRY_RUN" != "1" ] && ship_override_note
 
 # Version stamp — written only after every target installed successfully, so
 # `vibestack version` never claims a release that failed to land.

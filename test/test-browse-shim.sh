@@ -63,7 +63,11 @@ fi
 echo "== live capture (needs Playwright) =="
 PW=""
 [ -n "${VIBE_BROWSE_DEP_DIR:-}" ] && [ -f "${VIBE_BROWSE_DEP_DIR}/node_modules/playwright/index.js" ] && PW=1
-[ -f "$REPO_ROOT/node_modules/playwright/index.js" ] && PW=1
+# The shim resolves Playwright from VIBE_BROWSE_DEP_DIR or its cwd ($WORK), so a
+# repo-local install has to be named explicitly or every live check fails.
+if [ -z "$PW" ] && [ -f "$REPO_ROOT/node_modules/playwright/index.js" ]; then
+  PW=1; export VIBE_BROWSE_DEP_DIR="$REPO_ROOT"
+fi
 if [ -z "$PW" ]; then
   echo "  (skipped — no Playwright install found; set VIBE_BROWSE_DEP_DIR)"
 else

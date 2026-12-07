@@ -159,7 +159,8 @@ The Claude projection ships an `attribution` object (empty `commit` and `pr`,
 `sessionUrl` false, so the harness adds no co-author trailer or PR footer), a
 `skillOverrides` entry that sets `ship-local` to `off` (Claude Code's built-in
 `/ship` otherwise blocks the pack's `/ship` from loading; the built-in
-`/steward` stays on), and a
+`/steward` stays on — a skills-only `./install` sets this one key too, unless
+`ship-local` already has a value, and `./uninstall` removes it again), and a
 `PreCompact` hook that runs `vibe-compact-snapshot` (a silent no-op when that
 bin is not installed). That hook writes the git
 state and the transcript path — never its contents — to
