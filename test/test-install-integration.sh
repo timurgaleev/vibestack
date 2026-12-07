@@ -974,6 +974,20 @@ test_install_skips_bun_tooling_below_floor() {
   assert_file_exists "$HOME/.claude/skills/office-hours/SKILL.md" || return 1
 }
 
+# A skills-only install cannot write the override that lets the pack's /ship load
+# past Claude Code's built-in one, so it must say how; once set, it stays quiet.
+test_install_notes_ship_override() {
+  local out
+  out=$("$INSTALL" --target=claude --yes < /dev/null 2>&1)
+  grep -q '"ship-local": "off"' <<<"$out" || { echo "    no ship override note without the setting" >&2; return 1; }
+  mkdir -p "$HOME/.claude"
+  printf '{"skillOverrides":{"ship-local":"off"}}\n' > "$HOME/.claude/settings.json"
+  out=$("$INSTALL" --target=claude --yes < /dev/null 2>&1)
+  if grep -q '"ship-local": "off"' <<<"$out"; then
+    echo "    ship override note printed although the setting is present" >&2; return 1
+  fi
+}
+
 test_install_skips_bun_tooling_without_autoload_flags() {
   make_fake_bun 1.4.0 0
   local out
@@ -1055,6 +1069,7 @@ run_test "uninstall --delete-state refuses a link to \$HOME"     test_uninstall_
 run_test "uninstall --delete-state refuses the current repo"    test_uninstall_delete_state_refuses_current_repo
 run_test "uninstall --delete-state leaves a relocated dir"      test_uninstall_delete_state_leaves_relocated_dir
 run_test "uninstall --delete-state removes ~/.vibestack"        test_uninstall_delete_state_removes_default_dir
+run_test "install notes the /ship override when it is missing"  test_install_notes_ship_override
 run_test "install skips bun tooling below the floor"            test_install_skips_bun_tooling_below_floor
 run_test "install skips bun without autoload flags"             test_install_skips_bun_tooling_without_autoload_flags
 run_test "install accepts bun at the floor"                     test_install_accepts_bun_at_floor

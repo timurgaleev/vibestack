@@ -46,6 +46,7 @@ cat > "$SB/dst.json" <<'JSON'
   },
   "theme": "dark",
   "model": "some-local-model",
+  "skillOverrides": { "their-skill": "off" },
   "hooks": {
     "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "rtk hook" }] }],
     "PreCompact": [
@@ -111,6 +112,12 @@ check "d['extraKnownMarketplaces'].get('antonbabenko', {}).get('source', {}).get
 check "d.get('attribution') == {'commit': '', 'pr': '', 'sessionUrl': False}" \
                                                                    "S14: attribution setting arrives with empty commit/pr and no session URL"
 check "'includeCoAuthoredBy' not in d"                             "S15: deprecated includeCoAuthoredBy is not shipped"
+
+# Claude Code ships a built-in /ship and refuses to load a skill of that name
+# while it is on, so the pack's /ship silently disappears. Turning off only the
+# built-in (ship-local) keeps /steward and lets ours load.
+check "d.get('skillOverrides', {}).get('ship-local') == 'off'"    "S15a: merged settings turn off the built-in /ship (ship-local)"
+check "d.get('skillOverrides', {}).get('their-skill') == 'off'"   "S15b: a machine's own skillOverrides entry survives"
 
 # hooks merge per event: a hook another tool registered survives next to ours.
 check "d.get('hooks', {}).get('PreToolUse')"                       "S16: a machine's own PreToolUse hook survives"

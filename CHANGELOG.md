@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.62.1 — 2026-12-07
+
+### Fixed
+
+- `/ship` loads again in Claude Code 2.1.337 and later. Claude Code's new
+  built-in `/ship` blocked any skill of that name, so the pack's `/ship` showed
+  up only as a "Not loaded" notice at startup. `./install --with-config` now sets
+  `"skillOverrides": {"ship-local": "off"}`, which turns off only the built-in
+  `/ship` (`/steward` stays). A skills-only or project-scope install, which
+  cannot write that setting, prints the line to add instead.
+
 ## 1.62.0 — 2026-12-07
 
 ### Added
