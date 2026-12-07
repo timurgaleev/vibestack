@@ -66,6 +66,9 @@
     "pr": "",
     "sessionUrl": false
   },
+  "skillOverrides": {
+    "ship-local": "off"
+  },
   "hooks": {
     "PreCompact": [
       {

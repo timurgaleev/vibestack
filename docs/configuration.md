@@ -156,7 +156,10 @@ skipped and only the hook is refreshed. Init runs **after** the `settings.json`
 merge so the RTK hook survives every sync.
 
 The Claude projection ships an `attribution` object (empty `commit` and `pr`,
-`sessionUrl` false, so the harness adds no co-author trailer or PR footer) and a
+`sessionUrl` false, so the harness adds no co-author trailer or PR footer), a
+`skillOverrides` entry that sets `ship-local` to `off` (Claude Code's built-in
+`/ship` otherwise blocks the pack's `/ship` from loading; the built-in
+`/steward` stays on), and a
 `PreCompact` hook that runs `vibe-compact-snapshot` (a silent no-op when that
 bin is not installed). That hook writes the git
 state and the transcript path — never its contents — to
