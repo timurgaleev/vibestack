@@ -8,6 +8,7 @@ Every production client that accepts a test `BASE_URL` override MUST fail closed
 
 - **Allow:** `http://127.0.0.1:<port>`, `http://localhost:<port>`, `http://[::1]:<port>`
 - **Reject (throw before sending any request):** `https://*`, `http://0.0.0.0:*`, loopback URLs carrying embedded userinfo before `@`, `http://127.0.0.1.example.com`, `http://169.254.169.254`, or any public/private non-loopback IP/hostname.
+- **Redirects:** turn off automatic redirect following in the client under test, or check every redirect target against the same rule; a twin or misrouted loopback service that answers `302` to a public host otherwise walks the request past the guard.
 
 This blocks credential exfiltration if an environment variable is misconfigured in production and prevents accidental calls to live external APIs during tests.
 
@@ -23,7 +24,7 @@ This blocks credential exfiltration if an environment variable is misconfigured 
 |---|---|---|---|---|
 | **AWS (Lambda, S3, SQS, SNS, DynamoDB, Secrets Manager)** | LocalStack, moto (`mock_aws` in-process or `moto_server`), `sam local invoke` / `sam local start-api` for the handler itself | None needed for the services the simulators cover | Tier 4 only for a service neither simulator covers | `AWS_ENDPOINT_URL` / SDK `endpoint_url` (loopback-confined) |
 | **Amazon Connect, Lex, Bedrock** | None | None | Stub only at your own client seam to exercise wiring; never fake contact-flow, intent-matching or model behavior | Your client wrapper (loopback-confined); name the service in `no_claim` |
-| **Stripe** | `stripe-mock`, Stripe CLI (`stripe trigger` / `stripe listen`) | OpenAPI spec via Stoplight Prism / WireMock | Tier 4 for stateful idempotency-key replay, HMAC-signed webhooks (`Stripe-Signature`), and `429` `Retry-After` injection | `STRIPE_API_BASE` / SDK `host` + `protocol: "http"` (loopback-confined) |
+| **Stripe** | `stripe-mock` (Stripe CLI `trigger` / `listen` need a logged-in test-mode account: live smoke only) | OpenAPI spec via Stoplight Prism / WireMock | Tier 4 for stateful idempotency-key replay, HMAC-signed webhooks (`Stripe-Signature`), and `429` `Retry-After` injection | `STRIPE_API_BASE` / SDK `host` + `protocol: "http"` (loopback-confined) |
 | **Slack** | None (use Tier 2/4) | OpenAPI spec via Prism for `chat.postMessage`, `conversations.*` | Tier 4 for Events API signing (`X-Slack-Signature`), Slack Block Kit validation, and `429` `Retry-After` | `SLACK_API_BASE` / WebClient `slackApiUrl` (loopback-confined) |
 | **GitHub** | GitHub CLI mock / Octokit custom fetch | GitHub REST OpenAPI subset via Prism / WireMock | Tier 4 for webhook `X-Hub-Signature-256` delivery, pagination `Link` headers, and ETag/conditional requests | `GITHUB_API_BASE` / Octokit `baseUrl` (loopback-confined) |
 | **Linear** | None | GraphQL schema validator + WireMock/MSW | Tier 4 for GraphQL query/mutation state + webhook signature verification | `LINEAR_API_BASE` (loopback-confined) |

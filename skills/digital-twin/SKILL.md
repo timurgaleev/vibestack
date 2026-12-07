@@ -50,7 +50,7 @@ Use twins for **external-API, webhook, worker, and CLI boundaries** — never to
 
 ## 3. Tool-Selection Router (Buy Before Build)
 
-1. **Tier 1 — Official simulator:** LocalStack, moto (in-process `mock_aws` or `moto_server`) and `sam local invoke` / `sam local start-api` for Lambda handlers and AWS calls; `stripe-mock`, Stripe CLI (`trigger`/`listen`), Supabase/Firebase emulators.
+1. **Tier 1 — Official simulator:** LocalStack, moto (in-process `mock_aws` or `moto_server`) and `sam local invoke` / `sam local start-api` for Lambda handlers and AWS calls; `stripe-mock`, Supabase/Firebase emulators. Stripe CLI `trigger`/`listen` log in to a real test-mode account, so they belong in the live smoke, not here.
 2. **Tier 2 — Spec-driven proxy:** Prism, WireMock, Microcks, or Pact with a pinned spec under `tests/contracts/<service>/`.
 3. **Tier 3 — Synthetic cassettes:** MSW, Polly.js, or vcrpy for read-heavy APIs; synthetic keys only (refuse `sk_live_*`) with allowlist PII projection.
 4. **Tier 4 — Lightweight local HTTP twin:** Minimal local server for stateful, HMAC webhook, or fault-injection gaps.
@@ -63,17 +63,17 @@ Read on demand (do not preload both):
 
 ## 4. Mandatory Twin Engineering & Safety Rules
 
-1. **Loopback-only `BASE_URL` (fail closed):** Wire twins via `BASE_URL` env vars (`AWS_ENDPOINT_URL` / `endpoint_url` for AWS SDKs) or injected transport; the production client fails closed unless the override is plain `http://` loopback (`127.0.0.1`, `localhost`, `[::1]`, no credentials). Patching a module constant in the test is not a guard: a test that skips its setup then reaches the live host. Add one test that a non-loopback override is rejected before any request.
+1. **Loopback-only `BASE_URL` (fail closed):** Wire twins via `BASE_URL` env vars (`AWS_ENDPOINT_URL` / `endpoint_url` for AWS SDKs) or injected transport; the production client fails closed unless the override is plain `http://` loopback (`127.0.0.1`, `localhost`, `[::1]`, no credentials). Patching a module constant in the test is not a guard: a test that skips its setup then reaches the live host. Add one test that a non-loopback override is rejected before any request, and make the suite fail before its first scenario when the twin endpoint variable is unset.
 2. **Ephemeral `127.0.0.1:0` port & response-time clock:** Bind `127.0.0.1:0`, print `TWIN_READY service=<s> url=<u>`, set an idle-exit timer, and compute `Retry-After` HTTP-date **at response time** (`new Date(Date.now() + deltaMs).toUTCString()`).
 3. **Strict contracts & RFC 9457:** Validate against `tests/contracts/<service>/`; return `422` (schema) or `501` (unknown route) as `application/problem+json` (`type`, `title`, `status`, `detail`, `pointer`, `fix`).
-4. **Outbound isolation:** Synthetic credentials (`sk_test_*`, refuse `sk_live_*`) and runner-scoped outbound isolation.
-5. **Observed use:** Each twin counts the requests it served, and every scenario asserts the count is at least 1 for each service it claims. A suite that never reached the twin proves nothing about it.
+4. **Outbound isolation:** Synthetic credentials: a placeholder in the provider's test format (`sk_test_twin`) that no account issued; refuse `sk_live_*` and any real test-mode key. Plus runner-scoped outbound isolation.
+5. **Observed use:** Each twin counts the requests it served, and every scenario asserts its own delta (count before and after the scenario, never the running total): at least 1 for each service it claims, exactly 0 where the scenario proves nothing was sent. A suite that never reached the twin proves nothing about it.
 
 Rules 2, 3 and 5 are written for an HTTP twin you run (Tier 2 to 4). A Tier 1 simulator keeps its own lifecycle and validation: for an in-process fake (moto `mock_aws`, `sam local invoke`) there is no port or request count, so each scenario asserts the state the call left behind (the S3 object, the queued message, the invocation result), and `no_claim` names what the simulator does not check against `tests/contracts/<service>/`.
 
 ## 5. Required Verification — Run the Suite Through `vibe-evidence`
 
-Stage every new file the suite runs first (`git add` the twins, contracts, tests and any new source they import): the tree hash covers tracked files only, so a READY over untracked files proves nothing. Run the twin suite once through the evidence ledger, with the exact command as ONE single-quoted string (replace `<test command>` with `pytest tests/e2e`, `npm test`, `go test ./...`, etc.). Pipe neither the run line nor the test command: the ledger keeps the status of a pipeline's last stage, so `pytest | tee log` records a pass for a failing suite. Keep a log with a plain `> file` redirect inside the command instead.
+Stage every new file the suite runs first (`git add` the twins, contracts, tests and any new source they import): the tree hash covers tracked files only, so a READY over untracked files proves nothing. Run the twin suite once through the evidence ledger, with the exact command as ONE single-quoted string (replace `<test command>` with `pytest tests/e2e`, `npm test`, `go test ./...`, etc.). Pipe neither the run line nor the test command: a piped run line leaves `$?` holding the last stage's status, and where bash is missing the ledger runs the command through `sh`, which may lack pipefail, so `pytest | tee log` can record a pass for a failing suite. Keep a log with a plain `> file` redirect inside the command instead.
 
 ```bash
 _EV=${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-evidence
