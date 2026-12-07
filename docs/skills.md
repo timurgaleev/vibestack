@@ -111,6 +111,8 @@ Work a pull request's open review threads and failing CI checks to a close.
 
 Reads every unresolved thread on the PR for the current branch, fixes what needs fixing or explains what does not, runs the tests, commits and pushes, then replies on each thread and resolves the ones that were addressed. Failing-check logs are pulled in the same pass, so review feedback and red CI are handled together. Use once a PR exists and reviewers or CI have come back with something.
 
+For an old PR ("rebase this stale PR", "is this still worth landing"), it reads the PR as a claim against today's base and gives one verdict — REBASE, REWORK or CLOSE — before anything is pushed. A rebase is proved with `git range-diff`, asked about again before the push, and pushed with a lease pinned to the head it read. It never closes a PR itself.
+
 Triggers: `address pr review`, `address review comments`, `fix review comments`, `resolve review threads`, `ci is failing on the pr`, `iterate on pr`
 
 ---
