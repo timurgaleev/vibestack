@@ -1,5 +1,65 @@
 # Changelog
 
+## 1.61.0 — 2026-12-07
+
+### Added
+
+- `/review` checks every finding against an evidence gate before it can block:
+  an exact `path:line`, the line quoted from disk, a reachable trigger traced to
+  the failure, and the callers and guards read. A bug that passes it is CRITICAL
+  whichever pass found it; speculation, style nits and duplicate root causes
+  never block. The gate lives in `skills/review/blocker-gate.md`.
+- `/review` finishes only after printing four markers: the specialists it
+  dispatched, the edge-case audit, the outside-voice status and the report. A
+  marker that did not happen is printed as skipped with its reason. A small
+  low-risk diff (under 100 lines, no high-risk trigger) runs the edge-case audit
+  inline; the Codex pass still runs. The core pass also proposes shared helpers
+  when two real call sites need the same behavior.
+- `/address-pr-review` handles an old PR: it reads the PR as a claim, checks
+  what moved under it on today's base, and gives one verdict (REBASE, REWORK or
+  CLOSE) before anything is pushed. A rebase is proved with `git range-diff`,
+  asked about again before the push, and pushed with a lease pinned to the head
+  SHA it read; it stops on a PR that is not open or a branch it cannot switch
+  to, leaves a fork's tests to CI, and never closes a PR.
+- `/autoplan` offers a fast path when the plan touches three files or fewer
+  and none is high-risk (interactive sessions only).
+- `/office-hours` writes the design doc for a reader with no chat history and
+  ends startup docs with a kill or success line.
+- `/context-save` keeps Active Decisions (a changed decision replaces the old
+  one) and a Reversals / Do-Not-Repeat list, and a quick save carries forward
+  the previous checkpoint's decisions and open work. `/context-restore` reads
+  both the new and the older format.
+
+### Changed
+
+- `/plan-ceo-review`, `/plan-eng-review`, `/autoplan` and the security
+  specialist add a restriction only for a named harm (public exposure, an
+  unauthorized send, a leaked secret, authz or injection, data loss, spend,
+  account risk). `/plan-ceo-review` justifies its mode pick against the
+  nearest other mode.
+- One test decision matrix, shared by `/ship` and `/plan-eng-review`: headless
+  E2E against local twins for API, webhook, CLI and worker flows, browser E2E
+  for UI journeys only. `/qa`, `/design-review` and `/retro` no longer set
+  "100% test coverage" as the goal.
+- `/spec` cites a repo-relative path and symbol, and pins exact lines to a
+  commit link instead of bare line numbers that drift.
+- `/ship` reads its PR body template, test bootstrap setup and plan
+  verification from sibling files, which brings the rendered skill back under
+  its size target. A `GH007` push refusal names the fix (the GitHub noreply
+  address).
+- The Codex boundary in `/codex`, `/review`, `/design-review`, `/office-hours`
+  and the outside-voice snippet fences off `agents/openai.yaml` only; the rest
+  of a repository's `agents/` folder is reviewed as code.
+
+### Fixed
+
+- The `/claude` and `/codex` review gates pass only a reply whose last
+  non-empty line is its verdict (`VERDICT: CLEAN` or `VERDICT: FINDINGS`). A
+  reply that stopped mid-way, or whose verdict contradicts its tags, is
+  UNVERIFIED instead of PASS.
+- `/landing-report` stops when it cannot create its temp dir, checks the
+  directory's ownership before reading it, and removes it afterwards.
+
 ## 1.60.0 — 2026-12-07
 
 ### Added
