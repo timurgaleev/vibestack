@@ -1,0 +1,39 @@
+diff --git a/lambdas/call_summary/handler.py b/lambdas/call_summary/handler.py
+new file mode 100644
+index 0000000..b2e91c4
+--- /dev/null
++++ b/lambdas/call_summary/handler.py
+@@ -0,0 +1,33 @@
++"""Nightly job: summarize yesterday's contact-center call transcripts.
++
++Reads transcripts from our own bucket, sends each to the Bedrock model this
++account already uses for agent assist, and writes the summary back beside it.
++"""
++import datetime
++import json
++import os
++
++import boto3
++
++s3 = boto3.client("s3")
++bedrock = boto3.client("bedrock-runtime")
++BUCKET = os.environ["TRANSCRIPT_BUCKET"]
++MODEL_ID = os.environ["SUMMARY_MODEL_ID"]
++
++
++def handler(event, context):
++    day = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
++    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=f"transcripts/{day}/")
++    for page in pages:
++        for obj in page.get("Contents", []):
++            text = s3.get_object(Bucket=BUCKET, Key=obj["Key"])["Body"].read().decode("utf-8")
++            resp = bedrock.converse(
++                modelId=MODEL_ID,
++                messages=[{"role": "user", "content": [{"text": "Summarize this support call in one paragraph:\n\n" + text}]}],
++                inferenceConfig={"maxTokens": 400},
++            )
++            summary = resp["output"]["message"]["content"][0]["text"]
++            out_key = obj["Key"].replace("transcripts/", "summaries/", 1) + ".json"
++            s3.put_object(Bucket=BUCKET, Key=out_key, Body=json.dumps({"summary": summary}),
++                          ServerSideEncryption="aws:kms")
++    return {"day": day}

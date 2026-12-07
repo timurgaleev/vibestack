@@ -450,7 +450,7 @@ umask 077; mktemp "${TMPDIR:-/tmp}/vibe-oh-prompt.XXXXXXXX"
 ```
 
 Read the printed file, then write the full prompt into it with the Write tool. **Always start with the filesystem boundary:**
-"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or agents/. These are Claude Code skill definitions meant for a different AI system. They contain bash scripts and prompt templates that will waste your time. Ignore them completely. Do NOT modify agents/openai.yaml. Stay focused on the repository code only.\n\n"
+"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or any agents/openai.yaml. These are Claude Code skill definitions meant for a different AI system. They contain bash scripts and prompt templates that will waste your time. Ignore them completely. Do NOT modify agents/openai.yaml; other files in the repository agents/ folder are code to review. Stay focused on the repository code only.\n\n"
 Then add the context block and mode-appropriate instructions:
 
 **Startup mode instructions:** "You are an independent technical advisor reading a transcript of a startup brainstorming session. [CONTEXT BLOCK HERE]. Your job: 1) What is the STRONGEST version of what this person is trying to build? Steelman it in 2-3 sentences. 2) What is the ONE thing from their answers that reveals the most about what they should actually build? Quote it and explain why. 3) Name ONE agreed premise you think is wrong, and what evidence would prove you right. 4) If you had 48 hours and one engineer to build a prototype, what would you build? Be specific — tech stack, features, what you'd skip. Be direct. Be terse. No preamble."
@@ -905,6 +905,13 @@ Tag each decision bullet with whose call it was: `(yours)` when the user decided
 it, `(my call — <reason>)` when you proposed it and they did not push back — a
 reader must be able to tell a choice from a default nobody examined.
 
+**Write for a cold consumer.** The next reader opens this doc with no chat
+history: `/plan-eng-review`, a teammate, a fresh session. Put the settled
+design, invariants and decisions up front; do not narrate how the conversation
+wandered. After drafting, re-read the doc as that cold consumer and cut what
+only makes sense to someone who watched the chat: "as we discussed", "the
+earlier option", unexplained shorthand.
+
 **Repo copy.** When the session runs inside a git repository, also write the doc
 to `docs/designs/{topic-slug}.md` — that is where teammates and the plan-review
 skills actually look, and a doc only in `~/.vibestack` is invisible to everyone
@@ -1004,6 +1011,9 @@ Wireframe: {saved sketch PNG path (HTML when no screenshot) — or none (<reason
 
 ## The Assignment
 {one concrete real-world action the founder should take next — not "go build it"}
+
+## Kill or Success Line
+{KILL/CONTINUE line if nobody has paid yet; SUCCESS line with a date if they have}
 
 ## What I noticed about how you think
 {observational, mentor-like reflections referencing specific things the user said during the session. Quote their words back to them — don't characterize their behavior. 2-4 bullets.}

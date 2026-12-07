@@ -140,6 +140,7 @@ Do NOT make any code changes. Do NOT start implementation. Your only job right n
 * Right-sized diff: favor the smallest diff that cleanly expresses the change ... but don't compress a necessary rewrite into a minimal patch. If the existing foundation is broken, invoke permission #9 and say "scrap it and do this instead."
 * Observability is not optional — new codepaths need logs, metrics, or traces.
 * Security is not optional — new codepaths need threat modeling.
+* Concrete harm only: never invent restrictions without concrete named harm (e.g. public exposure, unauthorized external send, secret leak, authz/injection/DoS, data loss/destructive action, spend, or account risk; vague caution/unconfirmed policy is not harm). Authorized analysis sending the user's own/internal records to configured AI model endpoints is not public exposure (still flag explicit opt-outs, public commits/posts, secret leaks, destructive actions, or product code routing end-user data to unauthorized third parties). Narrowing options state coverage cost and never default `(recommended)` without named harm.
 * Deployments are not atomic — plan for partial states, rollbacks, and feature flags.
 * Data model: storage follows the queries, the integrity rules and the update boundaries; a JSON blob only for data that is always read and written as one whole document.
 * ASCII diagrams in code comments for complex designs — Models (state transitions), Services (pipelines), Controllers (request flow), Concerns (mixin behavior), Tests (non-obvious setup).
@@ -456,7 +457,7 @@ After mode is selected, confirm which implementation approach (from 0C-bis) appl
 
 Once selected, commit fully. Do not silently drift.
 
-Present these mode options via AskUserQuestion using the preamble's AskUserQuestion Format section: include RECOMMENDATION. These options differ in kind (review posture), not coverage — do NOT emit `Completeness: N/10` per option. Include the one-line note from step 4 of the preamble format rule instead: `Note: options differ in kind, not coverage — no completeness score.`
+Present these mode options via AskUserQuestion using the preamble's AskUserQuestion Format section: include RECOMMENDATION. In its `because` clause, name a plan fact and what this mode does with it that the nearest other mode would not; never a count or category alone. These options differ in kind (review posture), not coverage — do NOT emit `Completeness: N/10` per option. Include the one-line note from step 4 of the preamble format rule instead: `Note: options differ in kind, not coverage — no completeness score.`
 
 **STOP.** AskUserQuestion once per issue. Do NOT batch. Recommend + WHY. If this section turned up zero findings, state "No issues, moving on" and proceed. If the section has findings, you MUST call AskUserQuestion as a tool_use — a finding with an "obvious fix" is still a finding and still needs user approval before any change lands in the plan. Do NOT proceed until the user responds.
 **Reminder: Do NOT make any code changes. Review only.**

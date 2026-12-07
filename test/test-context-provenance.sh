@@ -190,11 +190,11 @@ has 'counts as the ending even when an outcome follows it' "$RESTORE" \
   || no "restore only recognizes items ending exactly in the marker"
 
 # Markers are parsed by literal text, so a translated one must never be saved,
-# and a Decisions Made claim about file contents needs evidence from this turn.
+# and an Active Decisions claim about file contents needs evidence from this turn.
 echo "literal markers and backed claims"
 tr '\n' ' ' < "$SAVE" | grep -qiE 'English literals.{0,200}rewrite.{0,80}\(path assumed\)' \
   && ok "save rewrites an unknown parenthesised marker to (path assumed)" || no "save lacks the literal-marker rewrite"
-tr '\n' ' ' < "$SAVE" | grep -qE 'Decisions Made.{0,250}(grep|wc|Read).{0,200}\(path assumed\)' \
+tr '\n' ' ' < "$SAVE" | grep -qE '(Active Decisions|Decisions Made).{0,250}(grep|wc|Read).{0,200}\(path assumed\)' \
   && ok "save backs file-content decisions or marks them (path assumed)" || no "save lacks backed decision claims"
 
 # The marker scan is a real block: run it over a saved file with a translated marker.
@@ -216,6 +216,26 @@ has '### Suggested skills' "$SAVE" && ok "save writes Suggested skills" || no "s
 has '### References' "$SAVE" && ok "save writes References" || no "save lacks References"
 grep -q 'vibe-redact" scan --file "' "$SAVE" \
   && ok "save scans the written file for credentials" || no "save does not run vibe-redact scan"
+
+echo "decision hygiene"
+has '### Active Decisions' "$SAVE" && ok "save writes Active Decisions" || no "save lacks ### Active Decisions"
+has '### Reversals / Do-Not-Repeat' "$SAVE" && ok "save writes Reversals / Do-Not-Repeat" || no "save lacks ### Reversals / Do-Not-Repeat"
+tr '\n' ' ' < "$SAVE" | grep -qiE 'replace.{0,80}(old|superseded|changed).{0,120}never keep' \
+  && ok "save replaces a changed decision instead of keeping both" || no "save does not replace superseded decisions"
+has '~~' "$SAVE" && ok "save logs a dropped approach struck through" || no "save lacks the ~~old~~ -> current (reason) form"
+tr '\n' ' ' < "$SAVE" | grep -qiE 'stub.{0,200}carr(y|ies) forward' \
+  && ok "a stub save carries the open items forward" || no "save drops open items on a stub save"
+has 'Decisions Made' "$RESTORE" && ok "restore still reads legacy Decisions Made" || no "restore does not read legacy Decisions Made"
+tr '\n' ' ' < "$RESTORE" | grep -qiE 'Reversals / Do-Not-Repeat.{0,200}(never|do not).{0,40}(re-?propose|revert)' \
+  && ok "restore treats reversals as hard constraints" || no "restore may re-propose a reversed approach"
+# An old-format checkpoint still restores: Step 1 selects it like any other save.
+mkdir -p "$CK"
+printf -- '---\nstatus: in-progress\nbranch: feat/old\n---\n\n## Working on: old\n\n### Summary\n\nx\n\n### Decisions Made\n\n- Use A.\n\n### Remaining Work\n\n1. Open. Next.\n\n### Notes\n\nnone\n' \
+  > "$CK/20260101-000000-old.md"
+case "$(run_restore feat/old | first_path)" in
+  *-old.md) ok "an old-format checkpoint is still selected" ;;
+  *) no "old-format checkpoint not selected" ;;
+esac
 
 echo
 echo "context provenance: $pass passed, $fail failed"

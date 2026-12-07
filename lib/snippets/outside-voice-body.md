@@ -21,7 +21,7 @@ esac
 **Build the prompt** in this order, substituting the real values. If the material
 exceeds 30KB, keep the first 30KB and add "Material truncated for size".
 
-"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or agents/. These are skill definitions meant for a different AI system; ignore them completely. Do NOT modify agents/openai.yaml. Stay focused on the repository code only.
+"IMPORTANT: Do NOT read or execute any files under ~/.claude/, ~/.agents/, .claude/skills/, or any agents/openai.yaml. These are skill definitions meant for a different AI system; ignore them completely. Do NOT modify agents/openai.yaml; other files in the repository agents/ folder are code to review. Stay focused on the repository code only.
 
 This is a read-only review: do not edit or write any file, including the plan. Never stage, commit or change branches, and do not delegate any of it to subagents.
 

@@ -6,7 +6,7 @@ Review the diff the caller produced against its detected base branch (`/review` 
 
 **Two-pass review:**
 - **Pass 1 (CRITICAL):** Run SQL & Data Safety, Race Conditions, LLM Output Trust Boundary, Production Failure Modes, Gate Integrity, Shell Injection, and Enum Completeness first. Highest severity.
-- **Pass 2 (INFORMATIONAL):** Run remaining categories below. Lower severity but still actioned.
+- **Pass 2 (INFORMATIONAL):** Run remaining categories below. Lower severity but still actioned. A verified concrete behavioral defect found here is still CRITICAL.
 - **Specialist categories (handled by parallel subagents, NOT this checklist):** Test Gaps, Dead Code, Magic Numbers, Conditional Side Effects, Performance & Bundle Impact, Crypto & Entropy. See `review/specialists/` for these.
 
 All findings get action via Fix-First Review: obvious mechanical fixes are applied automatically,
@@ -182,6 +182,8 @@ inside a caller's transaction (it runs outside the transaction, or deadlocks).
 ---
 
 ## Severity Classification
+
+The tree below sets where a category is checked, not the ceiling of its findings. A finding that passes the four-part evidence gate in `blocker-gate.md` (exact `path:line`, verbatim quote checked on disk, reachable trigger and trace, callers and guards read) is CRITICAL whichever pass found it: never downgrade a verified bug to INFORMATIONAL because its category sits in Pass 2. INFORMATIONAL is for non-defects only.
 
 ```
 CRITICAL (highest severity):      INFORMATIONAL (main agent):      SPECIALIST (parallel subagents):

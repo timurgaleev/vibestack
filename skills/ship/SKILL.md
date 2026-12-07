@@ -345,37 +345,9 @@ If user picks H → write `.vibestack/no-test-bootstrap` and continue without te
 
 **If an ecosystem matched but there is no existing-test evidence at all — bootstrap:**
 
-### B2. Research best practices
+### B2-B3. Choose the framework
 
-Use WebSearch to find current best practices for the detected runtime:
-- `"[runtime] best test framework 2025 2026"`
-- `"[framework A] vs [framework B] comparison"`
-
-If WebSearch is unavailable, use this built-in knowledge table:
-
-| Runtime | Primary recommendation | Alternative |
-|---------|----------------------|-------------|
-| Ruby/Rails | minitest + fixtures + capybara | rspec + factory_bot + shoulda-matchers |
-| Node.js | vitest + @testing-library | jest + @testing-library |
-| Next.js | vitest + @testing-library/react + playwright | jest + cypress |
-| Python | pytest + pytest-cov | unittest |
-| Go | stdlib testing + testify | stdlib only |
-| Rust | cargo test (built-in) + mockall | — |
-| PHP | phpunit + mockery | pest |
-| Elixir | ExUnit (built-in) + ex_machina | — |
-
-### B3. Framework selection
-
-Use AskUserQuestion:
-"I detected this is a [Runtime/Framework] project with no test framework. I researched current best practices. Here are the options:
-A) [Primary] — [rationale]. Includes: [packages]. Supports: unit, integration, smoke, e2e
-B) [Alternative] — [rationale]. Includes: [packages]
-C) Skip — don't set up testing right now
-RECOMMENDATION: Choose A because [reason based on project context]"
-
-If user picks C → write `.vibestack/no-test-bootstrap`. Tell user: "If you change your mind later, delete `.vibestack/no-test-bootstrap` and re-run." Continue without tests.
-
-If multiple runtimes detected (monorepo) → ask which runtime to set up first, with option to do both sequentially.
+Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/test-bootstrap-setup.md`: run its B2 and B3 now, its B5-B7 after B4.5. If the file cannot be read, **STOP** and report the error.
 
 ### B4. Install and configure
 
@@ -399,51 +371,9 @@ Generate 3-5 real tests for existing code:
 
 Never import secrets, API keys, or credentials in test files. Use environment variables or test fixtures.
 
-### B5. Verify
+### B5-B7. Verify, CI, TESTING.md, CLAUDE.md
 
-```bash
-# Run the full test suite to confirm everything works
-{detected test command}
-```
-
-If tests fail → debug once. If still failing → undo the bootstrap's own changes as in B4 and warn user.
-
-### B5.5. CI/CD pipeline
-
-```bash
-# Check CI provider
-ls -d .github/ 2>/dev/null && echo "CI:github"
-ls .gitlab-ci.yml .circleci/ bitrise.yml 2>/dev/null
-```
-
-If `.github/` exists (or no CI detected — default to GitHub Actions):
-Create `.github/workflows/test.yml` with:
-- `runs-on: ubuntu-latest`
-- Appropriate setup action for the runtime (setup-node, setup-ruby, setup-python, etc.)
-- The same test command verified in B5
-- Trigger: push + pull_request
-
-If non-GitHub CI detected → skip CI generation with note: "Detected {provider} — CI pipeline generation supports GitHub Actions only. Add test step to your existing pipeline manually."
-
-### B6. Create TESTING.md
-
-First check: If TESTING.md already exists → read it and update/append rather than overwriting. Never destroy existing content.
-
-Write TESTING.md with:
-- Philosophy: tests are what let you move fast and ship with confidence
-- Framework name and version
-- How to run tests (the verified command from B5)
-- Test layers: Unit tests (what, where, when), Integration tests, Smoke tests, E2E tests
-- Conventions: file naming, assertion style, setup/teardown patterns
-
-### B7. Update CLAUDE.md
-
-First check: If CLAUDE.md already has a `## Testing` section → skip. Don't duplicate.
-
-Append a `## Testing` section: the run command, the test directory, a pointer to
-TESTING.md, and the expectations — a test for every new function, a regression test
-for every bug fix, a test that triggers each new error path, both sides of every
-conditional, and no commit that breaks an existing test.
+Run B5-B7 from `test-bootstrap-setup.md`.
 
 ### B8. Commit
 
@@ -832,24 +762,7 @@ Quality scoring rubric:
 A path whose only tests are ★ is **weakly covered**, not covered: it stays a gap for the
 coverage percentage and the gate.
 
-### E2E Test Decision Matrix
-
-When checking each branch, also determine whether a unit test or E2E/integration test is the right tool:
-
-**RECOMMEND E2E (mark as [→E2E] in the diagram):**
-- Common user flow spanning 3+ components/services (e.g., signup → verify email → first login)
-- Integration point where mocking hides real failures (e.g., API → queue → worker → DB)
-- Auth/payment/data-destruction flows — too important to trust unit tests alone
-
-**RECOMMEND EVAL (mark as [→EVAL] in the diagram):**
-- Critical LLM call that needs a quality eval (e.g., prompt change → test output still meets quality bar)
-- Changes to prompt templates, system instructions, or tool definitions
-
-**STICK WITH UNIT TESTS:**
-- Pure function with clear inputs/outputs
-- Internal helper with no side effects
-- Edge case of a single function (null input, empty array)
-- Obscure/rare flow that isn't customer-facing
+{{include lib/snippets/test-decision-matrix.md}}
 
 ### REGRESSION RULE (mandatory)
 
@@ -900,7 +813,7 @@ QUALITY: ★★★:2 ★★:2 ★:1  |  GAPS: 9 (1 weakly covered, 2 E2E, 1 eval
 ```
 
 Legend: ★★★ behavior + edge + error  |  ★★ happy path  |  ★ smoke check
-[→E2E] = needs integration test  |  [→EVAL] = needs LLM eval
+[→E2E] (headless|browser) = needs E2E test, per the matrix  |  [→EVAL] = needs LLM eval
 
 **Fast path:** All paths covered → "Step 7: All new code paths have test coverage ✓" Continue.
 
@@ -912,7 +825,7 @@ If test framework detected (or bootstrapped in Step 4):
 - **Extend first.** When an existing test file, table-driven test or shared fixture already covers the unit, add the case there (a row, an assertion, a fixture variant) instead of writing a near-duplicate file. List extended files in `tests_extended`.
 - Every new or extended test must clear the test value bar above. Put its value card as a header comment on the test (`Value: protects=…; fails_when=…; why_new=…; seam=none`). A gap whose test cannot answer the four questions stays a gap — record it in `tests_rejected` with the reason instead of writing a weak test to lift the percentage.
 - Generate unit tests. Mock only dependencies unrelated to the behavior under test (DB, API, Redis when they are incidental); never mock the thing the test claims to protect.
-- For paths marked [→E2E]: generate integration/E2E tests using the project's E2E framework (Playwright, Cypress, Capybara, etc.)
+- For paths marked [→E2E] (headless): drive the app programmatically against contract-backed local twins. For [→E2E] (browser): use the project's browser E2E framework (Playwright, Cypress, Capybara, etc.)
 - For paths marked [→EVAL]: generate eval tests using the project's eval framework, or flag for manual eval if none exists
 - Write tests that exercise the specific uncovered path with real assertions
 - Run each test. A failure of the test itself (import, fixture, typo) → fix once, else drop it and note the gap. A failure **on its own assertion** means the product does not do what the test claims: keep the test unchanged, never revert or bend it, and list it in `product_failures` (a regression test red at HEAD is the REGRESSION RULE's case).
@@ -1199,72 +1112,7 @@ Applied by the parent to the validated counts:
 
 ## Step 8.1: Plan Verification
 
-Automatically verify the plan's testing/verification steps using the `/qa-only` skill.
-
-### 1. Check for verification section
-
-Using the plan file already discovered in Step 8, look for a verification section. Match any of these headings: `## Verification`, `## Test plan`, `## Testing`, `## How to test`, `## Manual testing`, or any section with verification-flavored items (URLs to visit, things to check visually, interactions to test).
-
-**If no verification section found:** Skip with "No verification steps found in plan — skipping auto-verification."
-**If no plan file was found in Step 8:** Skip (already handled).
-
-### 2. Check for running dev server
-
-Before invoking browse-based verification, find the dev-server URL the way the project declares it — a hardcoded port list alone declares NO_SERVER on every project that runs somewhere else:
-
-1. **`CLAUDE.md` first.** Grep it for a dev-server URL or port (`localhost:<port>`, `dev server`, `bun run dev`). A URL the project documents beats any probe.
-2. **The plan file.** Its verification section usually names the URLs to visit — take the host and port from the first one.
-3. **Fallback probe.** Only if neither names a port, walk the common ones and report the first that answers:
-
-```bash
-_DEV_URL=""
-for _p in 3000 8080 5173 4000 4321 8000; do
-  _code=$(curl -s -o /dev/null -m 2 -w '%{http_code}' "http://localhost:$_p" 2>/dev/null)
-  case "$_code" in ""|000) continue ;; esac
-  _DEV_URL="http://localhost:$_p"
-  echo "DEV_SERVER: $_DEV_URL ($_code)"
-  break
-done
-[ -n "$_DEV_URL" ] || echo "NO_SERVER"
-```
-
-Carry the resolved URL forward as the base URL for step 3 — the probe's job is to produce a URL, not just a yes/no.
-
-**If NO_SERVER:** Skip with "No dev server detected — skipping plan verification. Run /qa separately after deploying."
-
-### 3. Invoke /qa-only inline
-
-Read the `/qa-only` skill from disk:
-
-```bash
-cat ${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/../qa-only/SKILL.md
-```
-
-**If unreadable:** Skip with "Could not load /qa-only — skipping plan verification."
-
-Follow the /qa-only workflow with these modifications:
-- **Skip the preamble** (already handled by /ship)
-- **Use the plan's verification section as the primary test input** — treat each verification item as a test case
-- **Use the detected dev server URL** as the base URL
-- **Skip the fix loop** — this is report-only verification during /ship
-- **Cap at the verification items from the plan** — do not expand into general site QA
-
-### 4. Gate logic
-
-- **All verification items PASS:** Continue silently. "Plan verification: PASS."
-- **Any FAIL:** Use AskUserQuestion:
-  - Show the failures with screenshot evidence
-  - RECOMMENDATION: Choose A if failures indicate broken functionality. Choose B if cosmetic only.
-  - Options:
-    A) Fix the failures before shipping (recommended for functional issues)
-    B) Ship anyway — known issues (acceptable for cosmetic issues)
-- **No verification section / no server / unreadable skill:** Skip (non-blocking).
-
-### 5. Include in PR body
-
-Add a `## Verification Results` section to the PR body (Step 19):
-- If verification ran: summary of results (N PASS, M FAIL, K SKIPPED)
-- If skipped: reason for skipping (no plan, no server, no verification section)
+Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/plan-verification.md` and follow it: it runs `/qa-only` on the plan's verification items. If the file cannot be read, **STOP** and report the error.
 
 {{include lib/snippets/prior-learnings.md}}
 ## Step 8.2: Scope Drift Detection
@@ -2337,6 +2185,13 @@ error and act on its cause:
   (`git merge origin/<branch-name> --no-edit`) — never `--force`, never
   `--force-with-lease`. The merge changes the code under test, so rerun Steps 5–16 on
   the merged tree before pushing again.
+- **`GH007` (email privacy):** a commit carries an address the account keeps private;
+  this is not a merge problem. Tell the user to set `user.email` to their GitHub
+  noreply address and rewrite this branch's unpushed commits with it, then rerun
+  Step 16 and push again.
+- **Any other refusal from the remote** (a protected branch, a rule set): quote the
+  remote's message, passed through `vibe-redact`, and report it; do not read it as a
+  merge problem.
 - **Authentication or permission failure:** report it; the user repairs credentials or
   access. Then rerun Step 16 and push again.
 - **A pre-push hook blocked it** (the credential guard above, or the project's own
@@ -2409,7 +2264,7 @@ merge commit and publishes the release. A `CLOSED`-without-merge PR, and a merge
 that HEAD has moved past (commits made after the merge), read as `NO_PR`/`NO_MR` and get
 a fresh one.
 
-If an **open** PR/MR already exists: **update** it. Compose the body from scratch using this run's fresh results (test output, coverage audit, review findings, adversarial review, TODOS summary, documentation_section from Step 14.5) — never reuse stale PR body content from a prior run — then write and scan it through the same **Secret scan before external write** block below before publishing (substitute the printed `PR_BODY_FILE` path in the publishing command): `gh pr edit --body-file '<PR_BODY_FILE>'` (GitHub) or `python3 -I -c 'import pathlib,subprocess,sys; sys.exit(subprocess.run(["glab","mr","update","-d",pathlib.Path(sys.argv[1]).read_text()]).returncode)' '<PR_BODY_FILE>'` (GitLab), then `rm -f` that file — a re-run edits, so an unscanned edit would publish most ships unscanned.
+If an **open** PR/MR already exists: **update** it. Compose the body from scratch from `pr-body-template.md` (read it as below), using this run's fresh results (test output, coverage audit, review findings, adversarial review, TODOS summary, documentation_section from Step 14.5) — never reuse stale PR body content from a prior run — then write and scan it through the same **Secret scan before external write** block below before publishing (substitute the printed `PR_BODY_FILE` path in the publishing command): `gh pr edit --body-file '<PR_BODY_FILE>'` (GitHub) or `python3 -I -c 'import pathlib,subprocess,sys; sys.exit(subprocess.run(["glab","mr","update","-d",pathlib.Path(sys.argv[1]).read_text()]).returncode)' '<PR_BODY_FILE>'` (GitLab), then `rm -f` that file — a re-run edits, so an unscanned edit would publish most ships unscanned.
 
 **Also update the PR title** if the version changed on rerun (never under NO_VERSION — there is no version to put in it). PR titles use the workspace-aware format `v<NEW_VERSION> <type>: <summary>` — version ALWAYS first. If the current title's version prefix doesn't match `NEW_VERSION`, write the new title into a `TITLE_FILE` (created and scanned as below) and run `gh pr edit --title "$(cat '<TITLE_FILE>')"`, or for GitLab `python3 -I -c 'import pathlib,subprocess,sys; sys.exit(subprocess.run(["glab","mr","update","-t",pathlib.Path(sys.argv[1]).read_text().strip()]).returncode)' '<TITLE_FILE>'`. If the title has no `v<version>` prefix (a custom title kept intentionally), leave the title alone — only rewrite titles that already follow the format.
 
@@ -2417,88 +2272,7 @@ Print the existing URL and continue to Step 20.
 
 If no PR/MR exists: create a pull request (GitHub) or merge request (GitLab) using the platform detected in Step 0.
 
-The PR/MR body should contain these sections:
-
-```
-## Summary
-<Open with the problem in the user's words — what was broken or missing, one or two sentences. Then summarize ALL changes being shipped. Run `git log origin/<base>..HEAD --oneline` to enumerate
-every commit. Exclude the VERSION/CHANGELOG metadata commit (that's this PR's bookkeeping,
-not a substantive change). Group the remaining commits into logical sections (e.g.,
-"**Performance**", "**Dead Code Removal**", "**Infrastructure**"). Every substantive commit
-must appear in at least one section. If a commit's work isn't reflected in the summary,
-you missed it.>
-
-## Blast radius
-<What else this touches beyond the changed files (callers, config, other users of the code) and the one fact that makes it safe, with its evidence rung: tested (name the test), read (file:line), or assumed (say so).>
-
-## Test Coverage
-<coverage diagram from Step 7, or "All new code paths have test coverage.">
-<If Step 7 ran: "Tests: {before} → {after} (+{delta} new)" and "Test value: K added, E extended, R rejected by the value bar · coverage X% value-weighted (Y% including ★)">
-
-## Pre-Landing Review
-<findings from Steps 9-11, or "No issues found."; the Step 11.1 cycle count and any non-convergence line>
-
-## Deferred findings
-<Step 11.1's out-of-diff findings below CRITICAL, one line each; omit when none>
-
-## Review notes
-<Step 11.1's INFORMATIONAL nits; omit when none>
-
-## Design Review
-<If design review ran: "Design Review (lite): N findings — M auto-fixed, K skipped. AI Slop: clean/N issues.">
-<If no frontend files changed: "No frontend files changed — design review skipped.">
-
-## Eval Results
-<If evals ran: suite names, pass/fail counts, cost output. If no prompt-related file changed: "No prompt-related files changed — evals skipped." If prompt files changed without a runnable eval suite: Step 6's named gap line, verbatim — never the "no prompt-related files" line.>
-
-## Greptile Review
-<If Greptile comments were found: bullet list with [FIXED] / [FALSE POSITIVE] / [ALREADY FIXED] tag + one-line summary per comment>
-<Otherwise Step 10's line: "Review bot triage: none" or "Review bot triage: UNAVAILABLE (<reason>)">
-<If no PR existed during Step 10: omit this section entirely>
-
-## Scope Drift
-<If scope drift ran: "Scope Check: CLEAN" or list of drift/creep findings>
-<If no scope drift: omit this section>
-
-## Plan Completion
-<If a plan was bound: completion checklist summary from Step 8, with the line "Plan: <path>">
-<If no plan was bound: Step 8's not-run line, verbatim>
-<If plan items deferred: list deferred items>
-
-## Linked Spec
-<The newest `${VIBESTACK_HOME:-$HOME/.vibestack}/projects/<SLUG>/specs/*.md` archive (SLUG from
-`vibe-slug`) whose frontmatter has `spec_branch: <current branch>`. No such archive, or no
-`spec_issue_number:` in it → omit this section. Plan Completion (Step 8) fully complete →
-`Closes #<N>` and "This PR delivers the spec at <archive path>. Spec filed: <spec_filed_at>."
-Any NOT DONE or deferred item → "Linked to #<N> (partial delivery — not auto-closing).
-Deferred items: <list>. Close #<N> manually after the follow-up lands." A partial PR never
-closes the issue.>
-
-## Verification Results
-<If verification ran: summary from Step 8.1 (N PASS, M FAIL, K SKIPPED)>
-<If skipped: reason (no plan, no server, no verification section)>
-<If not applicable: omit this section>
-
-## TODOS
-<If items marked complete: bullet list of completed items with version>
-<If no items completed: "No TODO items completed in this PR.">
-<If TODOS.md created or reorganized: note that>
-<If TODOS.md doesn't exist and user skipped: omit this section>
-
-## Documentation
-<Embed the `documentation_section` string returned by Step 14.5's subagent here, verbatim,
-followed by its `decisions` and any blockers the user chose to continue past, one bullet each.>
-<If Step 14.5 got no valid result, omit this section entirely.>
-
-## Test plan
-- [x] <lane label>: `<exact test command>` — exit 0 (tests_ran=N, or "count unavailable")
-<One line per Step 5 lane, as it ran. A lane that did not exit 0, or ran 0 tests, is never ticked.
-If Step 5 recorded the no-test-suite gap (option B), write
-"- [ ] No test suite: <scope>" instead of a pass.>
-
-<If SHIP_ATTRIBUTION is `on` (Step 15): the PR footer line your host's own
-instructions prescribe. Otherwise nothing — no footer line at all.>
-```
+Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/ship}/pr-body-template.md` and compose the body from its sections. If the file cannot be read, **STOP** and report the error: a body composed from memory drops the sections reviewers check.
 
 **Secret scan before external write.** Write the composed body to a file first,
 scan that file, then publish the same file. Scanning a draft and re-rendering the

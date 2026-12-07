@@ -266,6 +266,12 @@ land under Verify first. When the file has no provenance markers at all, print
 this line above the groups:
 `This checkpoint predates provenance markers; items naming commands, paths or writes are listed under Verify first.`
 
+**Decisions.** Current saves carry `### Active Decisions` and
+`### Reversals / Do-Not-Repeat`; older ones carry `### Decisions Made` instead,
+and restore reads either. Active Decisions (or legacy Decisions Made) are
+binding. Reversals / Do-Not-Repeat are hard constraints: never revert to or
+re-propose an approach listed there as dropped.
+
 Read the chosen file and present a summary:
 
 ```
@@ -281,6 +287,12 @@ Head:        {head check result}
 
 ### Summary
 {summary from saved file}
+
+### Active Decisions
+{Active Decisions, or legacy Decisions Made}
+
+### Reversals / Do-Not-Repeat
+{reversals, when the save has the section}
 
 ### Next Focus
 {Next Focus from the saved file, when present}

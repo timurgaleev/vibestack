@@ -103,6 +103,15 @@ out=$(measure_tree "$TMP/empty" "$TMP/out-empty"); rc=$?
 echo
 echo "== $TREE =="
 if measure_tree "$TREE" "$TMP/out-tree"; then ok "every rendered skill is within $CEILING B"; else no "rendered skill size guard"; fi
+# ship is the largest skill: single-use blocks move to sibling files read at
+# their step, which keeps this headroom below the ceiling for the next addition.
+SHIP_TARGET=232000
+ship_bytes="$(awk '$2 == "ship" {print $1}' "$TMP/out-tree/sizes.txt" 2>/dev/null)"
+case "$ship_bytes" in
+  ''|*[!0-9]*) no "ship was not measured" ;;
+  *) echo "ship renders to $ship_bytes B (target $SHIP_TARGET B)"
+     [ "$ship_bytes" -le "$SHIP_TARGET" ] && ok "ship is at or under $SHIP_TARGET B" || no "ship renders to $ship_bytes B (> $SHIP_TARGET B)" ;;
+esac
 
 echo
 echo "== summary =="

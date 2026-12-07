@@ -420,6 +420,130 @@ grep -q '^### Documented standards' "$SP/maintainability.md" && grep -q 'CONTRIB
   && grep -q '6' "$SP/maintainability.md" && ok "maintainability checks documented standards" || no "no Documented standards section"
 step "$TMP/review.md" '## Step 4:' | gq 'Documented standards' && ok "review main pass checks standards" || no "review main pass skips standards"
 
+echo "Blocker gate and symmetric severity"
+BG="$SRC/skills/review/blocker-gate.md"
+if [ -f "$BG" ]; then
+  gq -i 'Do NOT downgrade a verified concrete behavioral bug' "$BG" && ok "blocker gate: never downgrade a verified bug" || no "blocker gate lacks the never-downgrade rule"
+  for want in 'Verbatim source quote verified on disk' 'Concrete trigger and execution trace' 'Caller and guard verification' 'Invented restriction' 'Read-Only Sandbox Calibration'; do
+    gq -F "$want" "$BG" && ok "blocker gate has: $want" || no "blocker gate missing: $want"
+  done
+  gq -i 'precision gate\|Executable helper' "$BG" && no "blocker gate names a helper binary the pack does not ship" || ok "blocker gate names no unshipped helper"
+else
+  no "skills/review/blocker-gate.md is missing"
+fi
+step "$TMP/review.md" '## Step 2:' | gq 'blocker-gate.md' && ok "Step 2 reads the blocker gate" || no "Step 2 never reads the blocker gate"
+S4R="$(step "$TMP/review.md" '## Step 4:')"
+printf '%s\n' "$S4R" | gq -i 'never downgrade a verified bug' && ok "Step 4: a verified bug is never downgraded" || no "Step 4 can downgrade a verified bug"
+printf '%s\n' "$S4R" | gq -i 'whichever pass' && ok "Step 4: severity is the same in Pass 1 and Pass 2" || no "Step 4 rates by pass"
+SEV="$(section "$CL" '## Severity Classification')"
+printf '%s\n' "$SEV" | gq -i 'never downgrade' && ok "checklist severity: a verified defect in a Pass 2 category stays CRITICAL" \
+  || no "checklist severity rates a verified Pass 2 defect INFORMATIONAL"
+
+echo "Review completion contract"
+[ "$(grep -c '^## Done means' "$TMP/review.md")" = 1 ] && ok "review has one Done means block" || no "review has no Done means block"
+DM="$(awk '/^## Done means/{on=1;next} on && /^## /{exit} on{print}' "$TMP/review.md")"
+for marker in 'SPECIALISTS:' 'EDGE_CASE_AUDIT:' 'OUTSIDE_VOICE:' 'REVIEW_REPORT:'; do
+  printf '%s\n' "$DM" | gq -F "$marker" && ok "Done means names marker $marker" || no "Done means lacks marker $marker"
+done
+printf '%s\n' "$DM" | gq -i 'skipped.*reason' && ok "a missing marker is reported as skipped with its reason" || no "no skipped-with-reason rule"
+for s in review ship; do
+  INL="$(awk '/^### Claude adversarial subagent/{on=1;next} on && /^### /{exit} on{print}' "$TMP/$s.md")"
+  printf '%s\n' "$INL" | gq -i 'under 100 lines' && printf '%s\n' "$INL" | gq -i 'Codex adversarial challenge still runs' \
+    && ok "$s: a small low-risk diff runs the audit inline and keeps the Codex pass" || no "$s: no small-diff inline path that keeps Codex"
+done
+gq -F 'Flag a shared-code opportunity only when it passes all five checks' "$TMP/review.md" \
+  && ok "review carries the shared-code rubric" || no "review lacks the shared-code rubric"
+
+echo "Concrete harm only"
+for f in skills/plan-ceo-review/SKILL.md skills/plan-eng-review/SKILL.md skills/autoplan/SKILL.md skills/review/specialists/security.md; do
+  gq -i 'Concrete harm only' "$SRC/$f" && gq -i 'configured AI model endpoints' "$SRC/$f" \
+    && ok "$f: restrictions need a named concrete harm" || no "$f: no concrete-harm rule"
+done
+for f in skills/plan-ceo-review/SKILL.md skills/plan-eng-review/SKILL.md; do
+  gq -F 'never default `(recommended)` without named harm' "$SRC/$f" \
+    && ok "$f: a narrowing option is never recommended without a named harm" || no "$f: narrowing options can be recommended without harm"
+done
+
+echo "Test decision matrix"
+TDM="$SRC/lib/snippets/test-decision-matrix.md"
+if [ -f "$TDM" ]; then
+  gq 'RECOMMEND HEADLESS E2E' "$TDM" && gq 'RECOMMEND BROWSER E2E' "$TDM" && gq -i 'contract-backed local twins' "$TDM" \
+    && ok "matrix splits headless and browser E2E" || no "matrix lacks the headless/browser split"
+  gq -i 'digital-twin' "$TDM" && no "matrix names a skill the pack does not ship" || ok "matrix names no unshipped skill"
+else
+  no "lib/snippets/test-decision-matrix.md is missing"
+fi
+"$SRC/bin/vibe-render-skill" "$SRC/skills/plan-eng-review/SKILL.md" "$TMP/plan-eng-review.md" >/dev/null 2>&1 || no "plan-eng-review does not render"
+for s in ship plan-eng-review; do
+  [ -f "$TDM" ] && contains "$TMP/$s.md" "$TDM" && ok "$s renders the shared matrix" || no "$s does not render the shared matrix"
+  gq -F 'RECOMMEND E2E (mark as [→E2E] in the diagram)' "$TMP/$s.md" && no "$s keeps the old browser-only matrix" || ok "$s has no old matrix"
+done
+step "$TMP/ship.md" '## Step 7:' | gq -i 'headless.*local twins\|local twins.*headless' \
+  && ok "ship generates headless E2E against local twins" || no "ship sends every [→E2E] to a browser framework"
+hits="$(grep -rn '100% test coverage' "$SRC/skills" "$SRC/lib/snippets" 2>/dev/null || true)"
+[ -z "$hits" ] && ok "no skill sets 100% coverage as the goal" || no "100% coverage goal remains: $(printf '%s' "$hits" | cut -d: -f1 | sort -u | tr '\n' ' ')"
+
+echo "Small-feature gate"
+AP="$SRC/skills/autoplan/SKILL.md"
+gq -F '## Scope gate (small-feature check)' "$AP" && ok "autoplan has the small-feature gate" || no "autoplan lacks the small-feature gate"
+section "$AP" "## Scope gate (small-feature check)" | tr '\n' ' ' | gq -iE 'interactive.{0,200}(spawned|headless)' \
+  && ok "the gate asks only in interactive sessions" || no "the gate may stop an unattended run"
+
+echo "Design doc cold read"
+OH="$SRC/skills/office-hours/SKILL.md"
+gq -i 'cold consumer' "$OH" && ok "office-hours re-reads the doc as a cold consumer" || no "office-hours lacks the cold-consumer re-read"
+awk '/^### Startup mode design doc template/{on=1} /^### Builder mode design doc template/{on=0} on' "$OH" | gq -F '## Kill or Success Line' \
+  && ok "startup doc carries a kill or success line" || no "startup doc lacks a kill or success line"
+
+echo "CEO mode recommendation"
+PC="$SRC/skills/plan-ceo-review/SKILL.md"
+section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'nearest other mode would not' \
+  && ok "the mode recommendation names what the nearest mode would skip" || no "the mode recommendation may rest on the plan's category"
+section "$PC" "### 0F. Mode Selection" | tr '\n' ' ' | gq -iE 'never a count or category alone' \
+  && ok "a count or category alone is not a reason" || no "a count or category alone still passes as the reason"
+
+echo "Codex filesystem boundary"
+# A repository whose own code lives in agents/ must still be reviewed: the
+# boundary names only the Codex manifest, agents/openai.yaml.
+for f in skills/codex/SKILL.md lib/snippets/outside-voice-body.md lib/snippets/adversarial-review.md \
+         skills/office-hours/SKILL.md skills/design-review/SKILL.md; do
+  gq -F ', or agents/.' "$SRC/$f" && no "$f still fences off the whole agents/ folder" \
+    || ok "$f fences off only agents/openai.yaml"
+done
+gq -F 'or any agents/openai.yaml' "$SRC/lib/snippets/adversarial-review.md" \
+  && ok "adversarial prompt names agents/openai.yaml in the boundary" || no "adversarial prompt boundary lacks agents/openai.yaml"
+
+echo "Ship push refusals"
+PUSHP=$(awk '/^\*\*Push-failure protocol\.\*\*/{on=1} /^Never bypass a guard/{on=0} on' "$SHIP" | tr '\n' ' ')
+printf '%s' "$PUSHP" | gq -E 'GH007.{0,250}user\.email.{0,120}noreply' \
+  && ok "a GH007 refusal says to set user.email to the noreply address" || no "GH007 falls through to the non-fast-forward merge"
+printf '%s' "$PUSHP" | gq -iE 'any other refusal.{0,200}quote' \
+  && ok "another remote refusal is quoted, not read as a merge problem" || no "other remote refusals have no row"
+
+echo "Ship sibling files read at their step"
+# Blocks moved out of ship for headroom must still be read where they are used,
+# and an unreadable file stops the run instead of shipping without it.
+for pair in 'plan-verification.md|## Step 8.1:' 'test-bootstrap-setup.md|## Test Framework Bootstrap' 'pr-body-template.md|## Step 19:'; do
+  f="${pair%%|*}"; h="${pair#*|}"
+  if [ -s "$SRC/skills/ship/$f" ]; then ok "ship/$f exists"; else no "ship/$f is missing"; fi
+  step "$SHIP" "$h" | tr '\n' ' ' | gq -E "ship\}/$f.{0,200}If the file cannot be read, \*\*STOP\*\*" \
+    && ok "${h#\#\# } reads $f and stops if it cannot" || no "${h#\#\# } does not read $f fail-closed"
+done
+
+echo "Spec citations"
+SPEC="$SRC/skills/spec/SKILL.md"
+# Bare line numbers drift as the code moves; a spec cites path + symbol, and a
+# commit-pinned link when exact lines are the evidence.
+gq -E 'cite .path:line|path/to/file:line|order\.py:42|line numbers\.|Line numbers when' "$SPEC" \
+  && no "spec still asks for bare path:line citations" || ok "spec cites no bare path:line"
+gq -F 'blob/FULL_SHA/' "$SPEC" && ok "spec links exact code at a pinned commit" || no "spec lacks the commit-pinned link form"
+
+echo "landing-report temp dir"
+LR="$SRC/skills/landing-report/SKILL.md"
+gq -E 'mktemp -d [^|]*\) \|\| (exit|\{)' "$LR" && ok "a failed mktemp stops the run" || no "a failed mktemp writes into an empty path"
+gq -F '[ -O "$DIR" ]' "$LR" && ok "the temp dir's owner is checked before reading" || no "the temp dir is read without an ownership check"
+gq -F 'rmdir -- ' "$LR" && ok "the temp dir is removed after the read" || no "the temp dir is left behind"
+
 echo "connect-review Step 3"
 S3="$(awk '/^## Step 3:/{on=1;next} on && /^## /{exit} on{print}' "$CR")"
 printf '%s\n' "$S3" | gq '^| Conversation state and memory admission |' \

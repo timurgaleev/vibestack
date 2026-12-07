@@ -93,7 +93,7 @@ patch/minor/major. Versions are `MAJOR.MINOR.PATCH` with an optional fourth
 ```bash
 BASE_BRANCH='<BASE_BRANCH>'
 BASE_VERSION='<BASE_VERSION>'
-LANDING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/landing-XXXXXX")
+LANDING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/landing-XXXXXX") || exit 1
 echo "LANDING_DIR: $LANDING_DIR"
 for LEVEL in patch minor major; do
   "${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-next-version" \
@@ -108,9 +108,27 @@ done
 
 ## Step 4: Render the dashboard
 
-Read `<LANDING_DIR>/patch.json`, `<LANDING_DIR>/minor.json` and
-`<LANDING_DIR>/major.json`, replacing `<LANDING_DIR>` with the path Step 3 printed
-on the `LANDING_DIR:` line. Build a single table output. Use the `patch`-level JSON
+If Step 3 printed no `LANDING_DIR:` line, render the OFFLINE block with reason
+`could not create a private temp dir` and read nothing. Otherwise check the
+directory before reading it, replacing `<LANDING_DIR>` with the path Step 3
+printed:
+
+```bash
+DIR='<LANDING_DIR>'
+case "$DIR" in */landing-??????) ;; *) echo "DIR_REJECTED"; exit 0 ;; esac
+[ -d "$DIR" ] && [ ! -L "$DIR" ] && [ -O "$DIR" ] && echo "DIR_OK" || echo "DIR_REJECTED"
+```
+
+`DIR_REJECTED` → render OFFLINE with `temp dir failed ownership check` and remove
+nothing. On `DIR_OK`, read `<LANDING_DIR>/patch.json`, `<LANDING_DIR>/minor.json`
+and `<LANDING_DIR>/major.json`, then remove them, non-recursively:
+
+```bash
+DIR='<LANDING_DIR>'
+rm -- "${DIR:?}"/patch.json "${DIR:?}"/minor.json "${DIR:?}"/major.json && rmdir -- "${DIR:?}"
+```
+
+Build a single table output. Use the `patch`-level JSON
 as canonical for the queue (it is identical across bump levels; only `.version`
 differs).
 

@@ -4,7 +4,7 @@
 # A nested `claude --print` run can error, time out, or answer with prose that
 # tags nothing, and each of those used to read as a review that found nothing.
 # The parser in skills/claude/SKILL.md turns them into `unavailable` (exit 1) or
-# `GATE: UNVERIFIED` (exit 4); only a [P2]/[P3]-only or NO_FINDINGS answer passes.
+# `GATE: UNVERIFIED` (exit 4); only an answer whose last line is its VERDICT line passes.
 #
 # The parser is extracted from the rendered skill and run against fixtures, and
 # the run blocks are run against a stub `claude` on PATH, so this fails when the
@@ -48,14 +48,24 @@ LONG_ANSWER="I'll look at this from the retry path first. $(printf 'The client i
 echo "parser: review and challenge gate"
 expect "[P1] finding -> FAIL, exit 3" review 3 "GATE: FAIL (1 critical findings)" \
   "$(success $'[P1] SQL injection at a.rb:3\n[P3] naming')"
-expect "NO_FINDINGS -> PASS, exit 0" review 0 "GATE: PASS" \
-  "$(success $'Checked auth and parsing.\nNO_FINDINGS')"
-expect "only [P2]/[P3] -> PASS with counts" challenge 0 "GATE: PASS (P2=1 P3=1)" \
-  "$(success $'[P2] retry has no cap\n[P3] typo')"
+expect "VERDICT: CLEAN last -> PASS, exit 0" review 0 "GATE: PASS" \
+  "$(success $'Checked auth and parsing.\nVERDICT: CLEAN')"
+expect "only [P2]/[P3] then VERDICT: FINDINGS -> PASS with counts" challenge 0 "GATE: PASS (P2=1 P3=1)" \
+  "$(success $'[P2] retry has no cap\n[P3] typo\nVERDICT: FINDINGS')"
+expect "[P2] with no closing VERDICT line -> UNVERIFIED, exit 4" review 4 "GATE: UNVERIFIED" \
+  "$(success $'[P2] retry has no cap\nNext I will check the migration')"
+expect "VERDICT: CLEAN not on the last line -> UNVERIFIED" review 4 "GATE: UNVERIFIED" \
+  "$(success $'VERDICT: CLEAN\nStill reading the parser...')"
+expect "VERDICT: CLEAN beside a [P2] tag -> UNVERIFIED" challenge 4 "GATE: UNVERIFIED" \
+  "$(success $'[P2] naming\nVERDICT: CLEAN')"
+expect "bold **VERDICT: FINDINGS** last -> PASS" review 0 "GATE: PASS (P2=1 P3=0)" \
+  "$(success $'[P2] naming\n**VERDICT: FINDINGS**')"
+expect "[P1] with no closing line still fails" review 3 "GATE: FAIL" \
+  "$(success $'[P1] data loss in migrate()')"
 expect "untagged prose -> UNVERIFIED, exit 4" review 4 "GATE: UNVERIFIED" \
   "$(success 'I reviewed the change and it looks good.')"
-expect "[P1] beside NO_FINDINGS still fails" challenge 3 "GATE: FAIL" \
-  "$(success $'[P1] data loss in migrate()\nNO_FINDINGS')"
+expect "[P1] beside VERDICT: CLEAN still fails" challenge 3 "GATE: FAIL" \
+  "$(success $'[P1] data loss in migrate()\nVERDICT: CLEAN')"
 expect "FINDINGS count printed" review 3 "FINDINGS: 2" \
   "$(success $'[P1] one\n[P2] two')"
 
@@ -67,9 +77,9 @@ expect "invalid JSON -> unavailable, exit 1" review 1 "CLAUDE_STATUS: unavailabl
 expect "empty result -> unavailable, exit 1" review 1 "CLAUDE_STATUS: unavailable (missing or empty result)" \
   '{"type":"result","subtype":"success","is_error":false,"result":""}'
 expect "non-success subtype -> unavailable" challenge 1 "CLAUDE_STATUS: unavailable (subtype=" \
-  '{"type":"result","subtype":"error_max_turns","is_error":false,"result":"NO_FINDINGS"}'
+  '{"type":"result","subtype":"error_max_turns","is_error":false,"result":"VERDICT: CLEAN"}'
 expect "non-string result -> unavailable" review 1 "unavailable (missing or empty result)" \
-  '{"type":"result","subtype":"success","is_error":false,"result":["NO_FINDINGS"]}'
+  '{"type":"result","subtype":"success","is_error":false,"result":["VERDICT: CLEAN"]}'
 expect "empty response file -> unavailable" consult 1 "CLAUDE_STATUS: unavailable (empty response)" ''
 expect "unavailable review also prints a failing gate" review 1 "GATE: FAIL (review unavailable" ''
 
@@ -80,8 +90,8 @@ expect "line-leading P1: label -> FAIL" challenge 3 "GATE: FAIL" \
   "$(success $'P1: token logged in plain text at auth.py:40')"
 expect "bold bullet **[P1]** -> FAIL" review 3 "GATE: FAIL" \
   "$(success $'- **[P1]** SQL injection at a.rb:3')"
-expect "[P2] only -> PASS" review 0 "GATE: PASS (P2=1 P3=0)" \
-  "$(success '[P2] retry has no cap')"
+expect "[P2] only, closed -> PASS" review 0 "GATE: PASS (P2=1 P3=0)" \
+  "$(success $'[P2] retry has no cap\nVERDICT: FINDINGS')"
 expect "refusal -> unavailable, not a gate verdict" review 1 "CLAUDE_STATUS: unavailable (review_refused" \
   "$(success "I'm sorry, but I can't assist with that.")"
 
@@ -101,7 +111,7 @@ expect "two announcements and nothing else -> unavailable (intent_stub)" consult
 expect "footer names the models from modelUsage" consult 0 "Models: claude-test-model" \
   "$(success 'An answer.')"
 expect "footer prints the run's cost" review 0 "Cost: USD 0.0123" \
-  "$(success 'NO_FINDINGS')"
+  "$(success 'VERDICT: CLEAN')"
 
 echo "parser: grading rules equal to /codex's"
 # Both outside voices claim the same verdict on the same text; a rule edited in
@@ -120,6 +130,9 @@ RULE
 done
 
 echo "skill text"
+[ "$(grep -c 'VERDICT: CLEAN' "$SKILL")" -ge 2 ] && [ "$(grep -c 'VERDICT: FINDINGS' "$SKILL")" -ge 2 ] \
+  && ok "both prompts ask for a closing VERDICT line" || no "a prompt does not ask for the VERDICT line"
+grep -q 'NO_FINDINGS' "$SKILL" && no "the old NO_FINDINGS contract is still in the skill" || ok "no NO_FINDINGS contract left"
 calls=$(grep -c 'claude -p' "$SKILL" || true)
 wrapped=$(grep 'claude -p' "$SKILL" | grep -c '_cl 540' || true)
 strict=$(grep 'claude -p' "$SKILL" | grep -c -- '--strict-mcp-config' || true)

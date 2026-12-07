@@ -28,6 +28,17 @@ Use when asked to "review this PR", "code review", "pre-landing review", or "che
 
 Proactively suggest when the user is about to merge or land code changes.
 
+## Done means
+
+Finish only when each of these exists, each printed as its own marker line before the final report:
+
+- `SPECIALISTS:` the Step 4.5 specialist selection, then one Agent dispatch per specialist it names (none when the small-diff rule skips them), plus the Red Team when it activates. Print `SPECIALISTS: <names dispatched>`.
+- `EDGE_CASE_AUDIT:` the Step 4.8 Claude adversarial pass: an Agent dispatch, or the inline audit when the diff is small and low-risk (`DIFF_TOTAL` < 100). Print `EDGE_CASE_AUDIT: subagent | inline`.
+- `OUTSIDE_VOICE:` the Codex adversarial challenge's `ADVERSARIAL:` status, or a non-ready `CODEX_MODE`. Print `OUTSIDE_VOICE: <that status>`.
+- `REVIEW_REPORT:` the `Pre-Landing Review` report with Gate edits filled in (`none: <why>` where the skill's own stop rule leaves one empty). Print `REVIEW_REPORT: <N issues (X critical, Y informational)>`.
+
+A marker that did not happen is printed as `<MARKER> skipped — <reason>`, never left out; a skipped item is a miss, not a pass.
+
 ## Preamble
 
 ```bash
@@ -383,7 +394,9 @@ Plan items: N DONE, M PARTIAL, K NOT DONE
 
 Read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/review}/checklist.md`.
 
-**If the file cannot be read, STOP and report the error.** Do not proceed without the checklist.
+Then read `${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/review}/blocker-gate.md`: the evidence gate every CRITICAL finding passes in Step 4.
+
+**If either file cannot be read, STOP and report the error.** Do not proceed without the checklist.
 
 ---
 
@@ -486,6 +499,17 @@ SQL & Data Safety, Race Conditions & Concurrency, LLM Output Trust Boundary, Pro
 
 Also apply the remaining INFORMATIONAL categories that are still in the checklist (Async/Sync Mixing, Column/Field Name Safety, LLM Prompt Issues, Type Coercion, View/Frontend, Time Window Safety, Completeness Gaps, Test Reliability, Repo Conventions & Platform Fit, Distribution & CI/CD).
 
+Classify symmetrically (Pass 1 & Pass 2): severity follows the defect, whichever pass found it.
+- **Verified concrete behavioral defect = `CRITICAL` (`blocking: yes`):** would fail a test, break production, or lose data or secrets — on-disk `path:line` + trigger + mechanism (wrong return/state, crash, race, auth/guard skip, leak, regression). **Never downgrade a verified bug to `INFORMATIONAL`.**
+- **Silent safety/upgrade-gate or validation/policy skip = `CRITICAL`** (fail-open, trust-boundary, data-loss, uncapped spend).
+- **Broken CLI/API contract = `CRITICAL`** (ignored/misparsed flag/arg, wrong precedence, exit `0` on error).
+- **`INFORMATIONAL` (`blocking: no`) = non-defect only:** style, naming, refactors, docs, extra tests, speculative hardening. `NO FINDINGS` is fine.
+- **One root cause = one finding:** dedup at max severity (`primary:line (also: sec:line)`).
+
+**Evidence-Backed Blocker Gate (ALL 4, from `blocker-gate.md`):** 1. Exact `path:line`. 2. Disk verbatim quote. 3. Reachable trigger + trace. 4. Callers/validators/types checked.
+**Never `CRITICAL`:** "consider adding", hypothetical "what if", style nits, unreached nulls, unanchored claims, duplicates.
+**Read-Only Sandbox Calibration:** code-traced bugs **stay `CRITICAL` (`blocking: yes`)** without tests; drop guesses.
+
 **Enum & Value Completeness requires reading code OUTSIDE the diff.** When the diff introduces a new enum value, status, tier, or type constant, use Grep to find all files that reference sibling values, then Read those files to check if the new value is handled. This is the one category where within-diff review is insufficient.
 
 **Search-before-recommending:** When recommending a fix pattern (especially for concurrency, caching, auth, or framework-specific behavior):
@@ -498,6 +522,17 @@ Takes seconds, prevents recommending outdated patterns. If WebSearch is unavaila
 **Documented standards:** read the style or standards sections of CONTRIBUTING, CODING_STANDARDS and CLAUDE.md and check the diff against them; a breach cites the file and the rule. The maintainability specialist skips diffs under 50 lines, so on a small diff this is the only standards check.
 
 Follow the output format specified in the checklist. Respect the suppressions — do NOT flag items listed in the "DO NOT flag" section.
+
+### Shared-code opportunities (core pass)
+
+Run this check on every diff, including fewer than 50 changed lines:
+1. Read the changed code and related unchanged callers using the rubric below; no standalone history/PR sweep, no candidate quotas.
+2. Require at least one verified authored location changed in this diff and at least two actual authored source locations needing the shared behavior. Added or uncommitted source qualifies; invented future callers do not.
+3. Trace generated copies to authored templates/resolvers. Exclude generated and third-party copies from evidence and savings.
+
+{{include lib/snippets/shared-code-rubric.md}}
+
+The core pass owns optional extraction advice. Zero proposals is valid; prefer a compatible existing helper. A proposal is INFORMATIONAL: show the changed anchor, verified callers, smallest helper/destination, preserved differences and the removed/added line estimate. Real defects follow Fix-First independently: advice or a prior Skip cannot suppress, downgrade or replace them.
 
 ## Confidence Calibration
 
@@ -991,7 +1026,7 @@ drop the fields to get it through.
 Substitute:
 - `TIMESTAMP` = ISO 8601 datetime
 - `STATUS` = `"clean"` only if COMPLETED and CONVERGED are both `true` and there are no remaining unresolved findings after Fix-First handling and adversarial review; `"issues_found"` if unresolved findings remain or the review did not converge; otherwise `"incomplete"` (no findings, but a reviewer did not finish — say which in the output)
-- `COMPLETED` = `true` only if the checklist was read, every specialist that ran and an activated Red Team returned usable output, and the Claude adversarial subagent finished with its `Recommendation:` line — on the final pass. Any of them failing, timing out or returning unusable output makes it `false`, whatever the finding count
+- `COMPLETED` = `true` only if the checklist was read, every specialist that ran and an activated Red Team returned usable output, and the Claude adversarial subagent (or the inline audit) finished with its `Recommendation:` line — on the final pass. Any of them failing, timing out or returning unusable output makes it `false`, whatever the finding count
 - `CONVERGED` = `true` if the final pass changed no file (Step 5e), `false` if the fix-cycle bound was reached with edits
 - `CYCLES` = the Step 5e count of passes that edited files
 - `START_TREE` = the snapshot captured in Step 3 of the final pass; if it printed `unknown`, drop the `start_tree` field

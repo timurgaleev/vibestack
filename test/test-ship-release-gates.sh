@@ -383,7 +383,7 @@ printf '%s' "$S5" | gq 'tests_ran=0' && printf '%s' "$S5" | gq 'Step T2' \
   && ok "tests_ran=0 goes to in-branch triage" || no "Step 5 does not route tests_ran=0 to Step T2"
 printf '%s' "$S5" | gq 'count unavailable' && ok "unknown count passes as 'count unavailable'" || no "no 'count unavailable' rule"
 printf '%s' "$S16" | gq 'tests_ran' && ok "Step 16 refuses a zero-test lane as FRESH" || no "Step 16 ignores tests_ran"
-S19T=$(section '## Test plan' '<If SHIP_ATTRIBUTION')
+S19T=$(SKILL="$(dirname "$SRC")/pr-body-template.md" section '## Test plan' '<If SHIP_ATTRIBUTION')
 printf '%s' "$S19T" | gq 'tests_ran' && ok "PR Test plan prints per-lane counts" || no "PR Test plan has no per-lane count"
 
 echo "Steps 5-6: logs in a private directory"

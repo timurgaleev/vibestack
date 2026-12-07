@@ -1,0 +1,21 @@
+diff --git a/src/format/duration.js b/src/format/duration.js
+index 3b1c0de..9a2f417 100644
+--- a/src/format/duration.js
++++ b/src/format/duration.js
+@@ -1,9 +1,14 @@
+-// Formats a duration in seconds as "Xm Ys".
++// Formats a duration in seconds as "Xh Ym Zs", dropping leading zero units.
+ function formatDuration(totalSeconds) {
+-  const m = Math.floor(totalSeconds / 60);
++  const h = Math.floor(totalSeconds / 3600);
++  const m = Math.floor((totalSeconds % 3600) / 60);
+   const s = totalSeconds % 60;
+-  return `${m}m ${s}s`;
++  const parts = [];
++  if (h) parts.push(`${h}h`);
++  if (h || m) parts.push(`${m}m`);
++  parts.push(`${s}s`);
++  return parts.join(' ');
+ }
+
+ module.exports = { formatDuration };

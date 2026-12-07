@@ -1,0 +1,25 @@
+diff --git a/src/routes/stats.js b/src/routes/stats.js
+new file mode 100644
+index 0000000..7d0e3a1
+--- /dev/null
++++ b/src/routes/stats.js
+@@ -0,0 +1,19 @@
++const express = require('express');
++const { Op } = require('sequelize');
++const { Order } = require('../models');
++
++const router = express.Router();
++const DAY = 24 * 60 * 60;
++
++// GET /stats/recent — number of orders placed in the last 24 hours,
++// shown on the ops dashboard tile "Orders today".
++router.get('/stats/recent', async (req, res) => {
++  const since = new Date(Date.now() - DAY);
++  const count = await Order.count({
++    where: { createdAt: { [Op.gte]: since } },
++  });
++  res.json({ windowHours: 24, count });
++});
++
++module.exports = router;
++

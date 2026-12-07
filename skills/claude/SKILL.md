@@ -242,8 +242,12 @@ if not isinstance(result, str) or not result.strip():
 
 body = plain(result).strip()
 tags = [a or b for a, b in re.findall(r"\[(P[0-3])\]|^(P[0-3]):", body, re.M)]
-no_findings = re.search(r"^[\t ]*(?:[-+*][\t ]+)?[*`]*NO_FINDINGS[*`]*[\t ]*$", result, re.M) is not None
-if not tags and not no_findings and len(result.strip()) <= 600 and REFUSAL.search(opening(result)):
+# The reply counts only when its last non-empty line is the closing verdict:
+# a review that stopped mid-way has findings but no verdict.
+last = next((l.strip() for l in reversed(body.splitlines()) if l.strip()), "")
+m = re.fullmatch(r"VERDICT:[\t ]*(CLEAN|FINDINGS)", last)
+verdict = m.group(1) if m else None
+if not tags and not verdict and len(result.strip()) <= 600 and REFUSAL.search(opening(result)):
     unavailable("review_refused - Claude declined the request")
 parts = [s for s in re.split(r"(?<=[.!?:])\s+", body) if s]
 if mode == "consult" and len(body) < 400 and parts and all(INTENT_STUB.match(STUB_NEXT.sub("", s)) for s in parts):
@@ -277,14 +281,15 @@ print(f"\nFINDINGS: {len(tags)}")
 if blocking:
     print("GATE: FAIL (%d critical findings)" % blocking)
     code = 3
-elif tags:
+elif tags and verdict == "FINDINGS":
     print(f"GATE: PASS (P2={tags.count('P2')} P3={tags.count('P3')})")
     code = 0
-elif no_findings:
+elif not tags and verdict == "CLEAN":
     print("GATE: PASS")
     code = 0
 else:
-    print("GATE: UNVERIFIED (Claude tagged nothing; read the output above)")
+    why = "no closing VERDICT line" if not verdict else "VERDICT line contradicts the tags"
+    print("GATE: UNVERIFIED (%s; read the output above)" % why)
     code = 4
 footer()
 sys.exit(code)
@@ -307,8 +312,10 @@ The run block runs Claude and the parser together. The parser is fail-closed:
 anything short of a completed, non-empty answer is `CLAUDE_STATUS: unavailable`,
 never a review that found nothing. `GATE: FAIL (N critical findings)` counts
 `[P0]`/`[P1]` tags and line-leading `P0:`/`P1:` labels. PASS is reachable only
-through `[P2]`/`[P3]` tags with no P0/P1, or an explicit `NO_FINDINGS` line —
-never from untagged prose, however clean it reads (`GATE: UNVERIFIED`). A refusal
+only when the last non-empty line is the closing verdict: `VERDICT: FINDINGS` after
+`[P2]`/`[P3]` tags with no P0/P1, or `VERDICT: CLEAN` with no tags. A reply that
+stops before that line, or whose verdict contradicts its tags, is `GATE: UNVERIFIED`,
+however clean it reads. A refusal
 is unavailable (`review_refused`), and so is a consult answer under 400 characters
 that only announces what Claude is about to inspect (`intent_stub`).
 
@@ -366,8 +373,8 @@ problems. Be direct. No compliments. Reference files and changed code where poss
 
 Start every finding with a severity tag: [P0] for a critical defect (data loss,
 a security hole, an outage), [P1] for a must-fix before merge, [P2] for a
-should-fix, [P3] for a minor issue. If you find nothing worth reporting, reply
-with the single line NO_FINDINGS.
+should-fix, [P3] for a minor issue. End with exactly one last line:
+VERDICT: CLEAN if you found nothing worth reporting, VERDICT: FINDINGS otherwise.
 
 Additional user instructions, if any:
 EOF
@@ -501,8 +508,8 @@ compliments. If the user provided a focus area, prioritize it.
 
 Start every finding with a severity tag: [P0] for a critical defect (data loss,
 a security hole, an outage), [P1] for a must-fix before merge, [P2] for a
-should-fix, [P3] for a minor issue. If you find nothing worth reporting, reply
-with the single line NO_FINDINGS.
+should-fix, [P3] for a minor issue. End with exactly one last line:
+VERDICT: CLEAN if you found nothing worth reporting, VERDICT: FINDINGS otherwise.
 
 Focus area, if any:
 EOF

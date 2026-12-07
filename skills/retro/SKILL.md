@@ -775,7 +775,7 @@ Narrative covering:
 - Test files changed this period: M (from command 13)
 - Regression test commits: list `test(qa):` and `test(design):` and `test: coverage` commits from command 11
 - If prior retro exists and has `test_health`: show delta "Test files: {last} → {now} (+{delta})"
-- If test ratio < 20%: flag as growth area — "100% test coverage is the goal. Tests make vibe coding safe."
+- If test ratio < 20%: flag as growth area — "Tests are what let you move fast and ship with confidence: a regression test for every bug fix, a test for each new error path."
 
 ### Plan Completion
 Check review JSONL logs for plan completion data from /ship runs this period:
