@@ -52,18 +52,6 @@ jobs:
           - test-vibe-upgrade-flow.sh
           - test-plan-tune-profile.sh
           - test-plan-review-contract.sh
-          - test-config-claude_md_preserve.sh
-          - test-config-codex_agents.sh
-          - test-config-copilot.sh
-          - test-config-deliberation.sh
-          - test-config-install_bootstrap.sh
-          - test-config-rtk.sh
-          - test-config-settings_merge.sh
-          - test-config-sync.sh
-          - test-config-phase.sh
-          - test-config-uninstall-keys.sh
-          - test-config-skills-routing.sh
-          - test-cursor-rules-consistency.sh
           - test-claude-gate.sh
           - test-document-release.sh
           - test-document-generate-pr-body.sh
@@ -343,8 +331,8 @@ jobs:
           status=0
           shellcheck -S warning "${files[@]}" || status=1
           # install and uninstall print literal "~/..." paths on purpose
-          # (SC2088); their two unused counters (hook_count, config_kept) are
-          # excluded until they are removed (SC2034).
+          # (SC2088); the unused hook_count counter is excluded until it is
+          # removed (SC2034).
           shellcheck -S warning -e SC2088,SC2034 install uninstall || status=1
           exit "$status"
 

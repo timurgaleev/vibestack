@@ -64,18 +64,6 @@ f="$(find "$SNAPS" -name '*.md' 2>/dev/null | head -1)"
 [ "$out" = "{}" ] && [ -n "$f" ] && grep -q 'not a git repo' "$f" \
   && ok "non-repo cwd still writes a snapshot" || no "non-repo cwd snapshot missing or unmarked"
 
-# (f) the command settings.json registers: a no-op exit 0 when the bin is not
-# installed (a config-only install), a snapshot when it is
-HOOK_CMD="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["PreCompact"][0]["hooks"][0]["command"])' "$ROOT/config/claude/settings.json")"
-rm -rf "$SNAPS"
-err="$(payload "$REPO" | VIBESTACK_HOME="$TMP/empty-home" sh -c "$HOOK_CMD" 2>&1 >/dev/null)"; rc=$?
-[ "$rc" -eq 0 ] && [ -z "$err" ] && ok "registered hook is silent when the bin is missing" \
-  || no "registered hook with no bin: rc=$rc stderr='$err'"
-cp "$BIN" "$VIBESTACK_HOME/bin/vibe-compact-snapshot"
-out="$(payload "$REPO" | sh -c "$HOOK_CMD")"
-[ "$out" = "{}" ] && [ "$(count)" = "1" ] && ok "registered hook runs the installed bin" \
-  || no "registered hook with bin: out='$out' snapshots=$(count)"
-
 echo "----"
 echo "PASS=$pass FAIL=$fail"
 [ "$fail" -eq 0 ]

@@ -292,8 +292,7 @@ grep -qi 'unmeasured.*is not zero' <<<"$(tr '\n' ' ' <<<"$sk")" \
   && ok "skills target: unmeasured is not zero" || no "skills target treats unmeasured as zero"
 grep -q 'never deletes' <<<"$sk" && ok "skills target deletes nothing" || no "skills target may delete"
 # Run the budget line as written against an installed layout: bin/ copied into
-# VIBESTACK_HOME has no config/claude beside it, and more skills than the
-# default --top keeps. Every installed skill needs its description length.
+# VIBESTACK_HOME, and more skills than the default --top keeps. Every installed skill needs its description length.
 budget_line=$(grep -m1 'vibe-context-budget" --runtime claude' <<<"$sk")
 SH="$TMP/skills-home"
 mkdir -p "$SH/vh/bin"

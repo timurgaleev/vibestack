@@ -265,13 +265,13 @@ got=$(grep 'without -I' <<<"$out" | sed -E 's/.*SKILL\.md:([0-9]+):.*/\1/' | tr 
 # 19. ./install runs the lint before rendering: it shows findings and stops on
 #     them, but never prints authoring warnings the person installing cannot act on.
 H="$TMP/insthome"; mkdir -p "$H"
-out=$(HOME="$H" VIBESTACK_HOME="$H/.vibestack" bash "$ROOT/install" --dry-run --target=claude --no-config 2>&1); rc=$?
+out=$(HOME="$H" VIBESTACK_HOME="$H/.vibestack" bash "$ROOT/install" --dry-run --target=claude 2>&1); rc=$?
 [ "$rc" -eq 0 ] && ! grep -q '^warn: ' <<<"$out" \
   && ok "install prints no lint warnings" || no "install printed lint warnings (rc=$rc): $(grep -m2 '^warn: ' <<<"$out")"
 INST="$TMP/insttree"; mkdir -p "$INST"
 cp -R "$ROOT/install" "$ROOT/bin" "$ROOT/lib" "$INST/" 2>/dev/null; mkdir -p "$INST/skills/demo"
 printf '# demo\n```\nunclosed\n' > "$INST/skills/demo/SKILL.md"
-out=$(HOME="$H" VIBESTACK_HOME="$H/.vibestack" bash "$INST/install" --dry-run --target=claude --no-config 2>&1); rc=$?
+out=$(HOME="$H" VIBESTACK_HOME="$H/.vibestack" bash "$INST/install" --dry-run --target=claude 2>&1); rc=$?
 [ "$rc" -ne 0 ] && grep -q 'SKILL.md:2: unclosed fence' <<<"$out" && grep -q 'source lint failed' <<<"$out" \
   && ok "install shows a lint finding and stops" || no "install lint finding (rc=$rc): $out"
 

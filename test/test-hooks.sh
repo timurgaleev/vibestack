@@ -765,21 +765,22 @@ for _skill in careful guard; do
 done
 
 echo "safety skills — honest about where they are enforced"
-# Cursor, Kiro and Codex install these skills without running the hooks; the
-# body must not promise enforcement it cannot deliver there.
+# Cursor, Kiro, Codex and Copilot install these skills without running the
+# hooks; the body must not promise enforcement it cannot deliver there.
 for _skill in careful freeze guard; do
   if grep -q 'outside Claude Code `/'"$_skill"'` is instruction-only' "$ROOT/skills/$_skill/SKILL.md"; then
     ok "$_skill discloses instruction-only outside Claude Code"
   else
     bad "$_skill discloses instruction-only outside Claude Code" "instruction-only paragraph" "missing"
   fi
-  # Copilot CLI does run these hooks once the user hook file is installed, so
-  # the body must name that file rather than leave Copilot under "instruction-only".
-  if grep -q 'Copilot CLI is the exception' "$ROOT/skills/$_skill/SKILL.md" \
-     && grep -qF '~/.copilot/hooks/vibestack.json' "$ROOT/skills/$_skill/SKILL.md"; then
-    ok "$_skill discloses Copilot CLI enforcement via the user hook file"
+  # The pack wires no user-level hooks for Codex or Copilot, so the body must
+  # not promise them.
+  if grep -q 'Codex CLI and Copilot CLI ignore' "$ROOT/skills/$_skill/SKILL.md" \
+     && ! grep -qF 'hooks/vibestack.json' "$ROOT/skills/$_skill/SKILL.md" \
+     && ! grep -qF '.codex/hooks.json' "$ROOT/skills/$_skill/SKILL.md"; then
+    ok "$_skill discloses instruction-only on Codex and Copilot CLI"
   else
-    bad "$_skill discloses Copilot CLI enforcement via the user hook file" "Copilot CLI paragraph" "missing"
+    bad "$_skill discloses instruction-only on Codex and Copilot CLI" "Codex/Copilot instruction-only paragraph" "missing or names a user hook file"
   fi
 done
 # The boundary file survives the session; telling users that ending it removes
@@ -1044,140 +1045,10 @@ printf '%s\n' "$(cd "$FZ/in" && pwd -P)" > "$VIBESTACK_HOME/freeze-dir.txt"
 [ ! -e "$HOSTILE/MARKER" ] && ok "hooks ignore a json.py in the working directory" || bad "hooks ignore a json.py in the working directory" "no MARKER file" "json.py was imported"
 rm -f "$VIBESTACK_HOME/freeze-dir.txt"
 
-echo "copilot — user hook file"
-# Copilot CLI has no skill-scoped hooks, so careful and freeze are enforced
-# there by one user hook file deployed with the configuration payload.
-COPILOT_HOOKS="$ROOT/config/copilot/hooks/vibestack.json"
-_shape=$(python3 - "$COPILOT_HOOKS" <<'PY' 2>&1
-import json, sys
-try:
-    d = json.load(open(sys.argv[1]))
-except Exception as e:
-    print("unreadable: %s" % e); sys.exit()
-problems = []
-if d.get("version") != 1:
-    problems.append("version is not 1")
-hooks = d.get("hooks")
-if not isinstance(hooks, dict) or sorted(hooks) != ["PreCompact", "PreToolUse"]:
-    problems.append("events are not exactly PreToolUse and PreCompact")
-    hooks = hooks if isinstance(hooks, dict) else {}
-for event, entries in hooks.items():
-    for e in entries if isinstance(entries, list) else [None]:
-        if not isinstance(e, dict) or e.get("type") != "command" or not isinstance(e.get("bash"), str):
-            problems.append("%s entry is not a command hook with a bash field" % event); continue
-        # Each command only runs a script it found; what it does when none is
-        # found is asserted by running it below.
-        if '[ -f "$f" ]' not in e["bash"]:
-            problems.append("%s entry is not guarded by [ -f \"$f\" ]" % event)
-        # A timeout fails OPEN on Copilot, even for PreToolUse.
-        if not isinstance(e.get("timeoutSec"), int) or not 0 < e["timeoutSec"] < 30:
-            problems.append("%s entry timeoutSec is not set below the 30s default" % event)
-pairs = [(e.get("matcher"), e.get("bash", "")) for e in hooks.get("PreToolUse", []) if isinstance(e, dict)]
-for matcher, script in (("Bash", "careful/bin/check-careful.sh"),
-                        ("Edit|Write", "careful/bin/check-careful.sh"),
-                        ("Edit|Write", "freeze/bin/check-freeze.sh")):
-    if not any(m == matcher and script in cmd for m, cmd in pairs):
-        problems.append("no PreToolUse %s entry runs %s" % (matcher, script))
-print("; ".join(problems) or "ok")
-PY
-)
-[ "$_shape" = ok ] && ok "hook file shape" || bad "hook file shape" "ok" "$_shape"
-
-# Run each registered command the way Copilot does: through bash, with only
-# HOME/COPILOT_HOME/VIBESTACK_HOME pointing at a scratch tree.
-CP_HOME="$TMPHOME/copilot-home"
-# Copilot runs the command from the session's working directory; a scratch one
-# keeps this repository's own .github/ out of the project-scope lookup.
-CP_CWD="$TMPHOME/copilot-cwd"
-mkdir -p "$CP_HOME" "$CP_CWD"
-_careful_cmd=$(python3 -c 'import json,sys; print(next(e["bash"] for e in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"] if e.get("matcher")=="Bash"))' "$COPILOT_HOOKS" 2>/dev/null)
-_freeze_cmd=$(python3 -c 'import json,sys; print(next(e["bash"] for e in json.load(open(sys.argv[1]))["hooks"]["PreToolUse"] if "check-freeze" in e["bash"]))' "$COPILOT_HOOKS" 2>/dev/null)
-_compact_cmd=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["PreCompact"][0]["bash"])' "$COPILOT_HOOKS" 2>/dev/null)
-run_copilot_hook() {
-  # run_copilot_hook CMD PAYLOAD [COPILOT_HOME value, empty = unset]
-  local cmd="$1" payload="$2" chome="${3:-}"
-  if [ -n "$chome" ]; then
-    (cd "$CP_CWD" && printf '%s' "$payload" | env -i PATH="$PATH" HOME="$CP_HOME" VIBESTACK_HOME="$CP_HOME/state" COPILOT_HOME="$chome" bash -c "$cmd" 2>/dev/null)
-  else
-    (cd "$CP_CWD" && printf '%s' "$payload" | env -i PATH="$PATH" HOME="$CP_HOME" VIBESTACK_HOME="$CP_HOME/state" bash -c "$cmd" 2>/dev/null)
-  fi
-}
-_rm='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"rm -rf /var/important"}}'
-# Skills not installed: the hook must be a silent no-op (empty stdout, exit 0),
-# never a deny from a missing file — a config-only install would brick tools.
-for _c in careful freeze compact; do
-  eval "_cmd=\$_${_c}_cmd"
-  if [ -z "$_cmd" ]; then bad "$_c hook: no-op when not installed" "a registered command" "missing"; continue; fi
-  _out=$(run_copilot_hook "$_cmd" "$_rm"); _rc=$?
-  [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "$_c hook: no-op when not installed" || bad "$_c hook: no-op when not installed" "exit 0, empty stdout" "exit $_rc, $_out"
-done
-# A freeze boundary with no check-freeze.sh to enforce it must block, not
-# silently allow: the user asked for a boundary and nothing would hold it.
-mkdir -p "$CP_HOME/state"
-printf '%s\n' "$CP_CWD" > "$CP_HOME/state/freeze-dir.txt"
-_out=$(run_copilot_hook "$_freeze_cmd" '{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"path":"/etc/hosts"}}'); _rc=$?
-_v=$(printf '%s' "$_out" | python3 -c 'import sys,json
-try: print(json.loads(sys.stdin.read()).get("permissionDecision"))
-except Exception: print("unparseable")' 2>/dev/null)
-[ "$_rc" -eq 0 ] && [ "$_v" = deny ] && ok "freeze hook: boundary set but script missing denies" || bad "freeze hook: boundary set but script missing denies" "exit 0, flat deny" "exit $_rc, $_out"
-rm -f "$CP_HOME/state/freeze-dir.txt"
-# Project scope: skills pinned into the repository's .github/skills are found
-# from the working directory when the user root has none.
-mkdir -p "$CP_CWD/.github/skills"
-ln -s "$ROOT/skills/careful" "$CP_CWD/.github/skills/careful"
-ln -s "$ROOT/skills/freeze" "$CP_CWD/.github/skills/freeze"
-_v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm")")
-[ "$_v" = ask ] && ok "careful hook asks via ./.github/skills" || bad "careful hook asks via ./.github/skills" "ask" "$_v"
-printf '%s\n' "$(cd "$CP_CWD" && pwd -P)" > "$CP_HOME/state/freeze-dir.txt"
-_v=$(envelope_verdict "$(run_copilot_hook "$_freeze_cmd" '{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"path":"/etc/hosts","file_text":"x"}}')")
-[ "$_v" = deny ] && ok "freeze hook runs ./.github/skills script and denies outside" || bad "freeze hook runs ./.github/skills script and denies outside" "deny, flat and nested" "$_v"
-_out=$(run_copilot_hook "$_freeze_cmd" "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"tool_input\":{\"path\":\"$(cd "$CP_CWD" && pwd -P)/a.txt\",\"file_text\":\"x\"}}")
-[ "$_out" = "{}" ] && ok "freeze hook runs ./.github/skills script and allows inside" || bad "freeze hook runs ./.github/skills script and allows inside" "{}" "$_out"
-rm -f "$CP_HOME/state/freeze-dir.txt"
-rm -rf "$CP_CWD/.github"
-# A session started in a subdirectory still finds the repository root's
-# .github/skills.
-_cp_cwd_saved="$CP_CWD"
-CP_CWD="$TMPHOME/copilot-repo/src"
-mkdir -p "$CP_CWD" "$TMPHOME/copilot-repo/.github/skills"
-git -C "$TMPHOME/copilot-repo" init -q
-ln -s "$ROOT/skills/careful" "$TMPHOME/copilot-repo/.github/skills/careful"
-_v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm")")
-[ "$_v" = ask ] && ok "careful hook finds the repo root's .github/skills from a subdirectory" || bad "careful hook finds the repo root's .github/skills from a subdirectory" "ask" "$_v"
-CP_CWD="$_cp_cwd_saved"
-rm -rf "$TMPHOME/copilot-repo"
-# Copilot also loads ~/.agents/skills, where a Codex install puts the skills.
-mkdir -p "$CP_HOME/.agents/skills"
-ln -s "$ROOT/skills/careful" "$CP_HOME/.agents/skills/careful"
-_v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm")")
-[ "$_v" = ask ] && ok "careful hook asks via ~/.agents/skills" || bad "careful hook asks via ~/.agents/skills" "ask" "$_v"
-rm -rf "$CP_HOME/.agents"
-# Skills installed under the default ~/.copilot/skills (COPILOT_HOME unset).
-mkdir -p "$CP_HOME/.copilot/skills"
-ln -s "$ROOT/skills/careful" "$CP_HOME/.copilot/skills/careful"
-ln -s "$ROOT/skills/freeze" "$CP_HOME/.copilot/skills/freeze"
-_v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm")")
-[ "$_v" = ask ] && ok "careful hook asks via ~/.copilot/skills" || bad "careful hook asks via ~/.copilot/skills" "ask" "$_v"
-_out=$(run_copilot_hook "$_freeze_cmd" '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"/tmp/x.txt"}}')
-[ "$_out" = "{}" ] && ok "freeze hook allows with no boundary" || bad "freeze hook allows with no boundary" "{}" "$_out"
-mkdir -p "$CP_HOME/state" "$CP_HOME/in"
-printf '%s\n' "$(cd "$CP_HOME/in" && pwd -P)" > "$CP_HOME/state/freeze-dir.txt"
-_v=$(envelope_verdict "$(run_copilot_hook "$_freeze_cmd" '{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"/etc/hosts"}}')")
-[ "$_v" = deny ] && ok "freeze hook denies outside the boundary" || bad "freeze hook denies outside the boundary" "deny" "$_v"
-rm -f "$CP_HOME/state/freeze-dir.txt"
-# COPILOT_HOME moves the skills root; the default root must then be ignored.
-mkdir -p "$CP_HOME/alt"
-_out=$(run_copilot_hook "$_careful_cmd" "$_rm" "$CP_HOME/alt"); _rc=$?
-[ -n "$_careful_cmd" ] && [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "careful hook follows an empty COPILOT_HOME" || bad "careful hook follows an empty COPILOT_HOME" "exit 0, empty stdout" "exit $_rc, $_out"
-mv "$CP_HOME/.copilot/skills" "$CP_HOME/alt/skills"
-_v=$(envelope_verdict "$(run_copilot_hook "$_careful_cmd" "$_rm" "$CP_HOME/alt")")
-[ "$_v" = ask ] && ok "careful hook asks via \$COPILOT_HOME/skills" || bad "careful hook asks via \$COPILOT_HOME/skills" "ask" "$_v"
-
-echo "codex — user hook file"
-# Codex reads ~/.codex/hooks.json. It has no "ask", and it marks any output with
-# a key it does not know (the flat Copilot copy included) as a failed hook and
-# runs the tool, so its envelope is the nested deny alone.
-CODEX_HOOKS="$ROOT/config/codex/hooks.json"
+echo "codex — host mode (VIBESTACK_HOOK_HOST=codex)"
+# Codex has no "ask", and it marks any output with a key it does not know (the
+# flat Copilot copy included) as a failed hook and runs the tool, so its
+# envelope is the nested deny alone.
 codex_verdict() {
   printf '%s' "$1" | python3 -I -c 'import sys,json
 s = sys.stdin.read().strip()
@@ -1196,16 +1067,8 @@ if not isinstance(h["permissionDecisionReason"], str) or not h["permissionDecisi
     print("empty reason"); sys.exit()
 print(h["permissionDecision"] + (" asks-user" if "stop and ask the user" in h["permissionDecisionReason"] else ""))'
 }
-_cx_cmd() {  # _cx_cmd MATCHER — the command registered for that matcher
-  python3 -I -c 'import json,sys
-for g in json.load(open(sys.argv[1]))["hooks"].get("PreToolUse", []):
-    if g.get("matcher") == sys.argv[2]:
-        h = g["hooks"][0]
-        if h.get("type") == "command" and isinstance(h.get("timeout"), int):
-            print(h["command"])' "$CODEX_HOOKS" "$1" 2>/dev/null
-}
-_cx_careful_cmd=$(_cx_cmd Bash)
-_cx_freeze_cmd=$(_cx_cmd apply_patch)
+_cx_careful_cmd='VIBESTACK_HOOK_HOST=codex exec bash "$HOME/.agents/skills/careful/bin/check-careful.sh"'
+_cx_freeze_cmd='VIBESTACK_HOOK_HOST=codex exec bash "$HOME/.agents/skills/freeze/bin/check-freeze.sh"'
 CX_HOME="$TMPHOME/codex-home"
 CX_CWD="$TMPHOME/codex-cwd"
 mkdir -p "$CX_HOME/state" "$CX_CWD"
@@ -1219,16 +1082,6 @@ cx_row() {  # cx_row NAME CMD PAYLOAD WANT
   local v; v=$(codex_verdict "$(run_codex_hook "$2" "$3")")
   [ "$v" = "$4" ] && ok "$1" || bad "$1" "$4" "$v"
 }
-for _c in careful freeze; do
-  eval "_cmd=\$_cx_${_c}_cmd"
-  if [ -z "$_cmd" ]; then bad "codex $_c hook registered with a timeout" "one command hook" "missing"; continue; fi
-  ok "codex $_c hook registered with a timeout"
-  _out=$(run_codex_hook "$_cmd" "$(cx_bash 'rm -rf /var/important')"); _rc=$?
-  [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "codex $_c hook: no-op when not installed" || bad "codex $_c hook: no-op when not installed" "exit 0, empty stdout" "exit $_rc, $_out"
-done
-printf '%s\n' "$CX_CWD" > "$CX_HOME/state/freeze-dir.txt"
-cx_row "codex freeze hook: boundary set but script missing denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch')" deny
-rm -f "$CX_HOME/state/freeze-dir.txt"
 mkdir -p "$CX_HOME/.agents/skills"
 ln -s "$ROOT/skills/careful" "$CX_HOME/.agents/skills/careful"
 ln -s "$ROOT/skills/freeze" "$CX_HOME/.agents/skills/freeze"
@@ -1252,29 +1105,14 @@ cx_row "codex freeze: a patch with no file operation denies" "$_cx_freeze_cmd" "
 cx_row "codex freeze: an unknown patch header denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Copy File: in/a.txt\n*** End Patch')" deny
 cx_row "codex freeze: a relative cwd denies" "$_cx_freeze_cmd" "$(cx_patch $'*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch' in)" deny
 rm -f "$CX_HOME/state/freeze-dir.txt"
-for _skill in careful freeze guard; do
-  if grep -q 'Codex CLI runs' "$ROOT/skills/$_skill/SKILL.md" && grep -qF '~/.codex/hooks.json' "$ROOT/skills/$_skill/SKILL.md" \
-     && ! grep -q 'Cursor, Kiro and Codex install' "$ROOT/skills/$_skill/SKILL.md"; then
-    ok "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json"
-  else
-    bad "$_skill discloses Codex CLI enforcement via ~/.codex/hooks.json" "Codex CLI paragraph" "missing or still instruction-only"
-  fi
-done
 
 echo "claude — SessionStart compact re-anchor"
-# After a compaction the copy of a running skill in context may be cut off. The
-# SessionStart hook (matcher "compact") adds a reminder to re-read it from disk.
-# Claude Code takes additionalContext only from a hookSpecificOutput envelope
-# that names SessionStart, so the shape is what is asserted.
-CLAUDE_SETTINGS="$ROOT/config/claude/settings.json"
-_reanchor_cmd=$(python3 -I -c 'import json,sys
-d = json.load(open(sys.argv[1]))
-for e in d.get("hooks", {}).get("SessionStart", []):
-    for h in e.get("hooks", []):
-        c = h.get("command", "")
-        if e.get("matcher") == "compact" and "vibe-compact-reanchor" in c and "[ -f \"$f\" ]" in c and isinstance(h.get("timeout"), int):
-            print(c)' "$CLAUDE_SETTINGS" 2>/dev/null)
-[ -n "$_reanchor_cmd" ] && ok "settings: SessionStart compact entry runs a guarded vibe-compact-reanchor" || bad "settings: SessionStart compact entry runs a guarded vibe-compact-reanchor" "one matcher=compact entry with a [ -f ] guard and a timeout" "missing"
+# After a compaction the copy of a running skill in context may be cut off. A
+# SessionStart hook (matcher "compact") running vibe-compact-reanchor adds a
+# reminder to re-read it from disk. Claude Code takes additionalContext only
+# from a hookSpecificOutput envelope that names SessionStart, so the shape is
+# what is asserted.
+_reanchor_cmd='exec bash "$VIBESTACK_HOME/bin/vibe-compact-reanchor"'
 reanchor_shape() {
   printf '%s' "$1" | python3 -I -c 'import sys,json
 try:
@@ -1290,14 +1128,11 @@ if not isinstance(c, str) or "SKILL.md" not in c:
 print("ok")'
 }
 run_reanchor() {
-  # run_reanchor HOME-DIR: the settings command, the way Claude Code runs it.
+  # run_reanchor HOME-DIR: the installed bin, the way a SessionStart hook runs it.
   (cd "$HOSTILE" && printf '%s' '{"hook_event_name":"SessionStart","source":"compact"}' \
     | env -i PATH="$PATH" HOME="$1" VIBESTACK_HOME="$1/state" bash -c "$_reanchor_cmd" 2>/dev/null)
 }
 RA_HOME="$TMPHOME/reanchor-home"
-mkdir -p "$RA_HOME/state"
-_out=$(run_reanchor "$RA_HOME"); _rc=$?
-[ -n "$_reanchor_cmd" ] && [ "$_rc" -eq 0 ] && [ -z "$_out" ] && ok "re-anchor: no-op when the bin is not installed" || bad "re-anchor: no-op when the bin is not installed" "exit 0, empty stdout" "exit $_rc, $_out"
 mkdir -p "$RA_HOME/state/bin" "$RA_HOME/.claude/skills"
 cp "$ROOT/bin/vibe-compact-reanchor" "$RA_HOME/state/bin/" 2>/dev/null
 ln -s "$ROOT/skills/careful" "$RA_HOME/.claude/skills/careful"
@@ -1306,7 +1141,7 @@ _out=$(run_reanchor "$RA_HOME"); _rc=$?
 _v=$(reanchor_shape "$_out")
 [ "$_rc" -eq 0 ] && [ "$_v" = ok ] && ok "re-anchor: installed bin emits a SessionStart additionalContext envelope" || bad "re-anchor: installed bin emits a SessionStart additionalContext envelope" "exit 0, ok" "exit $_rc, $_v: $_out"
 [ ! -e "$HOSTILE/MARKER" ] && ok "re-anchor: a json.py in the working directory is never imported" || bad "re-anchor: a json.py in the working directory is never imported" "no MARKER file" "json.py was imported"
-# A config-only install has no careful skill to build JSON with; SessionStart
+# Without the careful skill there is no helper to build JSON with; SessionStart
 # stdout is added to the context as plain text, so the reminder still lands.
 rm -f "$RA_HOME/.claude/skills/careful"
 _out=$(run_reanchor "$RA_HOME"); _rc=$?

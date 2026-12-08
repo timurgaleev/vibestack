@@ -10,10 +10,6 @@
 # Copilot CLI documents no total cap but rejects a description over 1,024
 # chars, so under --runtime copilot each description is checked against that.
 #
-# It also reports, without gating on them, the other always-loaded payload the
-# pack ships: config/claude/CLAUDE.md + rules/ (read every session) and the
-# agent descriptions under config/claude/agents/.
-#
 # Skills are measured as rendered (include directives expanded), which is what
 # lands in the runtime's skills directory.
 #
@@ -27,8 +23,6 @@
 #   --skills-dir DIR   source skills to render and measure (default: <repo>/skills)
 #   --rendered DIR     measure an already-rendered skills dir as-is (e.g.
 #                      ~/.agents/skills); skips rendering
-#   --config-dir DIR   config payload to report (default: <repo>/config/claude;
-#                      pass "" to skip)
 #   --top N            how many of the heaviest skills to rank (default 10)
 #   --target-len N     per-description length the savings column assumes
 #                      (default 200)
@@ -47,13 +41,12 @@ RUNTIME="codex"
 BUDGET="${VIBESTACK_CONTEXT_BUDGET:-}"
 SKILLS_DIR="$ROOT/skills"
 RENDERED=""
-CONFIG_DIR="$ROOT/config/claude"
 TOP=10
 TARGET_LEN=200
 WARN_ONLY=0
 SKILL_NAME=""
 
-usage() { sed -n '2,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need() { [ $# -ge 2 ] && [ -n "${2+x}" ] || { echo "vibe-context-budget: $1 needs a value" >&2; exit 2; }; }
 
 while [ $# -gt 0 ]; do
@@ -62,10 +55,11 @@ while [ $# -gt 0 ]; do
     --budget)     need "$@"; BUDGET="$2"; shift 2 ;;
     --skills-dir) need "$@"; SKILLS_DIR="$2"; shift 2 ;;
     --rendered)   need "$@"; RENDERED="$2"; shift 2 ;;
-    --config-dir) need "$@"; CONFIG_DIR="$2"; shift 2 ;;
     --top)        need "$@"; TOP="$2"; shift 2 ;;
     --target-len) need "$@"; TARGET_LEN="$2"; shift 2 ;;
     --warn-only)  WARN_ONLY=1; shift ;;
+    # Retired with the configuration report; accepted so older callers keep working.
+    --config-dir) need "$@"; shift 2 ;;
     --skill)      need "$@"; [ -n "$2" ] || { echo "vibe-context-budget: --skill needs a value" >&2; exit 2; }
                   SKILL_NAME="$2"; shift 2 ;;
     -h|--help)    usage ;;
@@ -169,17 +163,13 @@ else
   [ "$found" = 1 ] || { echo "vibe-context-budget: no */SKILL.md under $SKILLS_DIR" >&2; exit 2; }
 fi
 
-if [ -n "$CONFIG_DIR" ] && [ ! -d "$CONFIG_DIR" ]; then
-  echo "vibe-context-budget: not a directory: $CONFIG_DIR" >&2; exit 2
-fi
-
 # Frontmatter is parsed here rather than with a YAML library so the tool has no
 # dependency beyond python3. It understands what the pack writes: plain and
 # quoted scalars, and | / > block scalars.
 PY='
 import os, sys
 
-measure_dir, config_dir, runtime, budget, top, target_len, warn_only = sys.argv[1:8]
+measure_dir, runtime, budget, top, target_len, warn_only = sys.argv[1:7]
 budget = int(budget) if budget else None
 top, target_len, warn_only = int(top), int(target_len), warn_only == "1"
 
@@ -260,33 +250,6 @@ print(f"TOTAL {total}")
 print("BUDGET", budget if budget is not None else "none")
 print(f"SAVINGS_AT_{target_len} {savings}")
 
-if config_dir:
-    always, agents = [], []
-    claude_md = os.path.join(config_dir, "CLAUDE.md")
-    if os.path.isfile(claude_md):
-        always.append(("CLAUDE.md", os.path.getsize(claude_md)))
-    rules = os.path.join(config_dir, "rules")
-    if os.path.isdir(rules):
-        for f in sorted(os.listdir(rules)):
-            p = os.path.join(rules, f)
-            if f.endswith(".md") and os.path.isfile(p):
-                always.append((f"rules/{f}", os.path.getsize(p)))
-    adir = os.path.join(config_dir, "agents")
-    if os.path.isdir(adir):
-        for f in sorted(os.listdir(adir)):
-            p = os.path.join(adir, f)
-            if not f.endswith(".md") or f == "README.md" or not os.path.isfile(p):
-                continue
-            fm = frontmatter(p) or []
-            agents.append((f[:-3], len(field(fm, "description") or "")))
-    print()
-    print("Always-loaded config (bytes, reported only)")
-    for label, size in sorted(always, key=lambda a: (-a[1], a[0]))[:top or None]:
-        print(f"  {label:<36} {size:>7}")
-    print(f"CONFIG_BYTES {sum(s for _, s in always)}")
-    if agents:
-        print(f"AGENT_DESC_CHARS {sum(c for _, c in agents)} ({len(agents)} agents)")
-
 for p in problems:
     print(f"warning: {p}", file=sys.stderr)
 
@@ -309,5 +272,5 @@ sys.exit(0 if warn_only else 1)
 '
 
 status=0
-python3 -I -c "$PY" "$MEASURE_DIR" "$CONFIG_DIR" "$RUNTIME" "$BUDGET" "$TOP" "$TARGET_LEN" "$WARN_ONLY" || status=$?
+python3 -I -c "$PY" "$MEASURE_DIR" "$RUNTIME" "$BUDGET" "$TOP" "$TARGET_LEN" "$WARN_ONLY" || status=$?
 exit "$status"

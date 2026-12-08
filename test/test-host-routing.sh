@@ -132,15 +132,5 @@ grep -q 'genuinely different model' "$PRE" \
   && no "the preflight still sells a Codex subagent as a different model" \
   || ok "the preflight no longer calls the Codex subagent a different model"
 
-echo "memrain rule: code questions"
-for f in config/claude/rules/memrain.md config/cursor/rules/memrain.mdc config/codex/AGENTS.md \
-         config/copilot/copilot-instructions.md; do
-  for tool in code_def code_callers code_refs code_callees code_blast code_flow; do
-    grep -qF "$tool" "$ROOT/$f" || no "$f does not route to $tool"
-  done
-  has "$f: zero hits means unknown" "$ROOT/$f" "Zero hits means unknown, not absent."
-  has "$f: only readiness ready proves absence" "$ROOT/$f" '`readiness.state` is `ready`'
-done
-
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

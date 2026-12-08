@@ -708,41 +708,38 @@ test_install_copilot_honors_copilot_home() {
     echo "    uninstall ignored \$COPILOT_HOME" >&2; return 1; }
 }
 
-# --- the configuration phase accepts copilot as a target, like codex
-test_install_config_only_accepts_copilot() {
-  local out rc
-  out=$("$INSTALL" --only=config --target=copilot --dry-run --no-rtk < /dev/null 2>&1); rc=$?
-  if grep -q "unknown target" <<<"$out"; then
-    echo "    --only=config rejected copilot: $out" >&2; return 1
-  fi
-  assert_eq "0" "$rc" "exit code (--only=config --target=copilot)" || { echo "$out" >&2; return 1; }
+# --- the retired configuration flags: old scripts still run. --with-config and
+#     --no-config print the notice and install the skills; --only=config prints
+#     it and exits 0 having written nothing; uninstall --with-config prints it,
+#     removes the skills and leaves configuration files and their state alone.
+CONFIG_NOTICE='the configuration payload is no longer part of this pack; installed configuration files are left untouched'
+test_install_retired_config_flags() {
+  local flag out rc
+  for flag in --with-config --no-config --caveman -C --ponytail -Y --deliberation -D --no-rtk -R; do
+    out=$("$INSTALL" "$flag" --target=claude < /dev/null 2>&1); rc=$?
+    assert_eq "0" "$rc" "exit code ($flag)" || { echo "$out" >&2; return 1; }
+    grep -qF "$CONFIG_NOTICE" <<<"$out" || { echo "    $flag printed no notice: $out" >&2; return 1; }
+    assert_file_exists "$HOME/.claude/skills/office-hours/SKILL.md" || return 1
+  done
+  rm -rf "$HOME/.claude/skills"
+  out=$("$INSTALL" --only=config --target=claude < /dev/null 2>&1); rc=$?
+  assert_eq "0" "$rc" "exit code (--only=config)" || { echo "$out" >&2; return 1; }
+  grep -qF "$CONFIG_NOTICE" <<<"$out" || { echo "    --only=config printed no notice: $out" >&2; return 1; }
+  assert_file_missing "$HOME/.claude/skills" || { echo "    --only=config installed skills" >&2; return 1; }
 }
 
-# --- uninstall --with-config --target=copilot takes back exactly what the
-#     configuration phase left: manifest-owned files, the managed region of
-#     copilot-instructions.md (lines below the marker stay), and the settings.json
-#     key it filled in (a key the user added stays).
-test_uninstall_with_config_copilot() {
-  local dest="$HOME/.copilot" state="$HOME/.local/state/vibekit"
-  local marker='<!-- END vibekit-managed copilot-instructions.md — lines below are yours and survive every sync -->'
-  mkdir -p "$dest/agents" "$dest/hooks" "$state"
-  echo "agent" > "$dest/agents/planner.agent.md"
-  echo '{"version":1,"hooks":{}}' > "$dest/hooks/vibestack.json"
-  printf 'agents/planner.agent.md\nhooks/vibestack.json\n' > "$state/manifest_copilot"
-  printf '# managed\nrule one\n%s\nmy own line\n' "$marker" > "$dest/copilot-instructions.md"
-  printf '{"theme":"dark"}\n' > "$state/premerge_copilot_settings.json"
-  printf '{"theme":"dark","includeCoAuthoredBy":false}\n' > "$state/postmerge_copilot_settings.json"
-  printf '{"theme":"dark","includeCoAuthoredBy":false,"mine":1}\n' > "$dest/settings.json"
-
-  local out rc
-  out=$("$UNINSTALL" --with-config --target=copilot < /dev/null 2>&1); rc=$?
+test_uninstall_retired_with_config() {
+  local state="$HOME/.local/state/vibekit" out rc
+  "$INSTALL" --target=claude < /dev/null >/dev/null 2>&1
+  mkdir -p "$state"
+  echo "rules/git.md" > "$state/manifest_claude"
+  mkdir -p "$HOME/.claude/rules"; echo "mine" > "$HOME/.claude/rules/git.md"
+  out=$("$UNINSTALL" --with-config --target=claude < /dev/null 2>&1); rc=$?
   assert_eq "0" "$rc" "uninstall exit code" || { echo "$out" >&2; return 1; }
-  assert_file_missing "$dest/agents/planner.agent.md" || return 1
-  assert_file_missing "$dest/hooks/vibestack.json" || return 1
-  assert_file_missing "$state/manifest_copilot" || return 1
-  assert_eq "my own line" "$(cat "$dest/copilot-instructions.md")" "copilot-instructions.md after uninstall" || return 1
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d == {"theme":"dark","mine":1} else 1)' \
-    "$dest/settings.json" || { echo "    settings.json not restored: $(cat "$dest/settings.json")" >&2; return 1; }
+  grep -qF "$CONFIG_NOTICE" <<<"$out" || { echo "    uninstall printed no notice: $out" >&2; return 1; }
+  assert_file_missing "$HOME/.claude/skills/office-hours/SKILL.md" || return 1
+  assert_file_exists "$HOME/.claude/rules/git.md" || return 1
+  assert_file_exists "$state/manifest_claude" || return 1
 }
 
 # --- #13b: the swap must NOT delete skills vibestack does not own.
@@ -1095,8 +1092,8 @@ run_test "codex installs to .agents/skills, prunes legacy root" test_install_cod
 run_test "codex project scope uses .agents/skills"              test_install_codex_project_scope_uses_agents_dir
 run_test "copilot project scope uses .github/skills"            test_install_copilot_project_scope_uses_github_skills
 run_test "copilot honors \$COPILOT_HOME"                         test_install_copilot_honors_copilot_home
-run_test "config phase accepts the copilot target"              test_install_config_only_accepts_copilot
-run_test "uninstall --with-config takes back copilot config"    test_uninstall_with_config_copilot
+run_test "retired config flags print the notice, install skills" test_install_retired_config_flags
+run_test "uninstall --with-config leaves configuration alone"   test_uninstall_retired_with_config
 run_test "v1.5: staging failure preserves prod"                 test_install_staging_failure_preserves_prod
 run_test "v1.5: recovery cleans orphaned staging"               test_install_recovery_orphaned_staging
 run_test "v1.5: rapid rerun does not nest .old (codex P2 fix)"  test_install_rapid_rerun_does_not_nest_old

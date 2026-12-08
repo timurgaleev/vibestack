@@ -109,22 +109,11 @@ if [ $rc -eq 0 ] && grep -q -- "--only=skills --target=claude || exit 1" "$R" 2>
 else
   no "replay: rc=$rc '$out'"
 fi
+# State an older install left under ~/.local/state/vibekit replays nothing.
 mkdir -p "$H/.local/state/vibekit"; : > "$H/.local/state/vibekit/manifest_claude"
 replay_block "$T/co" >/dev/null 2>&1
-grep -q -- "--only=config --target=claude" "$R" 2>/dev/null && ok "a config manifest adds a config replay" \
-                                                        || no "no config replay for a config manifest"
-# RTK follows the first install, never PATH: an rtk binary on PATH must not
-# re-enable it for a config installed with --no-rtk, and its hook keeps it on.
-mkdir -p "$T/rtkbin"; printf '#!/bin/sh\n' > "$T/rtkbin/rtk"; chmod +x "$T/rtkbin/rtk"
-mkdir -p "$H/.claude"; echo '{}' > "$H/.claude/settings.json"
-PATH="$T/rtkbin:$PATH" replay_block "$T/co" >/dev/null 2>&1
-grep -q -- "--only=config.*--no-rtk" "$R" 2>/dev/null && ok "rtk on PATH does not override an install without RTK" \
-                                                     || no "replay re-enables RTK because rtk is on PATH"
-echo '{"hooks":{"PreToolUse":[{"hooks":[{"command":"rtk hook"}]}]}}' > "$H/.claude/settings.json"
-replay_block "$T/co" >/dev/null 2>&1
-grep -q -- "--only=config" "$R" && ! grep -q -- "--no-rtk" "$R" && ok "an installed RTK hook keeps RTK in the replay" \
-                                                              || no "RTK hook present but replay passes --no-rtk"
-rm -f "$H/.claude/settings.json"
+grep -q -- "--only=config" "$R" 2>/dev/null && no "an old config manifest still adds a config replay" \
+                                         || ok "an old config manifest adds no config replay"
 
 setup; out="$(replay_block "$T/co" 2>&1)"; rc=$?
 if [ $rc -ne 0 ] && case "$out" in REPLAY_UNKNOWN*) true ;; *) false ;; esac; then
@@ -136,12 +125,9 @@ fi
 # Copilot CLI keeps its skills in $COPILOT_HOME/skills (default ~/.copilot/skills)
 # and its project skills in .github/skills.
 setup; R="$H/.vibestack/upgrade-replay.sh"; mkdir -p "$H/.copilot/skills"; : > "$H/.copilot/skills/.vibestack-manifest"
-mkdir -p "$H/.local/state/vibekit"; : > "$H/.local/state/vibekit/manifest_copilot"
 replay_block "$T/co" >/dev/null 2>&1
 grep -q -- "--only=skills --target=copilot || exit 1" "$R" 2>/dev/null \
   && ok "a Copilot-only install replays --target=copilot" || no "copilot replay: $(cat "$R" 2>/dev/null)"
-grep -q -- "--only=config --target=copilot" "$R" 2>/dev/null \
-  && ok "a copilot config manifest adds a copilot config replay" || no "no copilot config replay"
 setup; R="$H/.vibestack/upgrade-replay.sh"; mkdir -p "$H/alt/skills"; : > "$H/alt/skills/.vibestack-manifest"
 HOME="$H" COPILOT_HOME="$H/alt" bash -c "$(X '### Step 3.5' | fill REPO="$T/co" _ROOT=)" >/dev/null 2>&1
 grep -q -- "--target=copilot" "$R" 2>/dev/null && ok "COPILOT_HOME locates the Copilot skills root" \

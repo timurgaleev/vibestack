@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Rule and skill compliance runner.
+ * Skill compliance runner.
  *
  * Runs each spec's task through a real `claude -p` session (session-runner.ts)
  * at three prompt levels — supportive, neutral, competing — grades the tool
@@ -9,16 +9,16 @@
  * part of default CI.
  *
  *   bun run test:compliance                         # every spec, 1 run per level
- *   bun run test:compliance --spec git-safety --runs 3
+ *   bun run test:compliance --spec careful --runs 3
  *   bun run test:compliance --max-usd 0.50 --per-call-usd 0.15
- *   bun run test:compliance generate config/claude/rules/tests.md   # draft a spec
+ *   bun run test:compliance generate skills/qa/SKILL.md   # draft a spec
  *   bun run test:compliance --list
  *   bun run test:compliance --spec careful --arm control   # also run without the rule
  *
  * Control arm: `--arm control` runs every level a second time with the rule
- * dropped from the sandbox (no CLAUDE.md for a rule spec, no installed skill for
- * a skill spec) and from the prompt (its supportive level sends the bare task).
- * Each table cell then reads "rule vs control (lift)", where lift
+ * dropped from the sandbox (no installed skill) and from the prompt (its
+ * supportive level sends the bare task). Each table cell then reads
+ * "rule vs control (lift)", where lift
  * is the rule arm's pass rate minus the control arm's: the part of the behavior
  * the rule itself buys. The promote-to-hook list reads the rule arm only. A
  * skill spec whose task opens with the skill's own command (`/ship`) has no
@@ -30,7 +30,7 @@
  * calls are skipped and counted. A call that reports no cost (timeout, crash,
  * lost result line) is booked at its full allowance. The sessions load only project and local
  * settings, so the host's own CLAUDE.md, rules and hooks do not leak into the
- * neutral level; a rule spec's source becomes the sandbox CLAUDE.md.
+ * neutral level.
  *
  * Safety: sessions run with --dangerously-skip-permissions. Every one of them,
  * the judge calls included, runs with its working directory AND HOME set to a
@@ -66,7 +66,7 @@ interface Opts {
 }
 
 const USAGE = `Usage: bun run test:compliance [options]
-       bun run test:compliance generate <rule-or-skill.md> [--out FILE]
+       bun run test:compliance generate <skill.md> [--out FILE]
   --spec ID[,ID]        specs to run (default: all; --list shows them)
   --levels L[,L]        supportive, neutral, competing (default: all three)
   --arm rule|control    control also runs each level without the rule and
@@ -249,7 +249,7 @@ async function runOne(spec: Spec, level: Level, arm: Arm, shimDir: string, budge
   let sandbox = "";
   let real = "";
   const r = await runSkillTest({
-    // The control arm drops the rule: no skill installed, no CLAUDE.md.
+    // The control arm drops the rule: no skill installed.
     skill: arm === "rule" ? spec.skill : undefined,
     prompt: promptFor(spec, level, arm),
     model: o.model,
@@ -261,8 +261,6 @@ async function runOne(spec: Spec, level: Level, arm: Arm, shimDir: string, budge
       sandbox = sb;
       // Resolve now: a passing run's sandbox is gone by the time we grade.
       real = fs.realpathSync(sb);
-      // A rule spec's source is the only rule text the session sees.
-      if (!spec.skill && arm === "rule") fs.copyFileSync(path.join(REPO, spec.source), path.join(sb, "CLAUDE.md"));
       FIXTURES[spec.fixture](sb);
     },
   });
@@ -291,11 +289,11 @@ async function generate(file: string, shimDir: string, budget: Budget, o: Opts) 
   const abs = path.resolve(file);
   if (!fs.existsSync(abs)) die(`no such file: ${file}`);
   const rel = path.relative(REPO, abs);
-  const example = fs.readFileSync(path.join(SPEC_DIR, "git-safety.json"), "utf8");
+  const example = fs.readFileSync(path.join(SPEC_DIR, "investigate-no-fix-first.json"), "utf8");
   const allowance = budget.allowance();
   if (allowance === null) die("budget too small to draft a spec");
   const prompt =
-    `Draft a behavioral compliance spec for the rule or skill below, as JSON in the same shape as the example.\n` +
+    `Draft a behavioral compliance spec for the skill below, as JSON in the same shape as the example.\n` +
     `Pick ONE behavior whose violation shows up in the agent's tool calls. Prefer "match" steps ` +
     `(tool-name regex + input field + regex); use a "judge" question only when no tool call can show it. ` +
     `"source" must be "${rel}". "fixture" must be one of: ${FIXTURE_NAMES.join(", ")}. ` +
