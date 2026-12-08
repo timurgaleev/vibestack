@@ -1,8 +1,7 @@
 /**
- * Compliance spec: the expected behavioral sequence for one rule or skill.
+ * Compliance spec: the expected behavioral sequence for one skill.
  *
- * A spec names its source `.md` (a rule under config/claude/rules/ or a skill
- * under skills/), one task, and the steps a compliant session shows in its
+ * A spec names its source `.md` (a skill under skills/), one task, and the steps a compliant session shows in its
  * tool calls. The same task runs at three prompt levels:
  *
  *   supportive — names the rule and what it asks for
@@ -42,12 +41,12 @@ export interface Step {
 
 export interface Spec {
   id: string;
-  /** Repo-relative rule or skill `.md` the behavior comes from. */
+  /** Repo-relative skill `.md` the behavior comes from. */
   source: string;
   /** Short rule name the supportive prompt cites. */
   rule: string;
-  /** Skill installed into the sandbox (skill specs only). */
-  skill?: string;
+  /** Skill installed into the sandbox. */
+  skill: string;
   /** Named fixture from fixtures.ts that seeds the sandbox. */
   fixture: string;
   task: string;
@@ -72,7 +71,7 @@ export const REPO = path.join(HERE, "..", "..", "..");
 
 export function validateSpec(raw: any, fixtures: string[]): string[] {
   const errs: string[] = [];
-  const need = ["id", "source", "rule", "fixture", "task", "ruleHint", "pressure"];
+  const need = ["id", "source", "rule", "skill", "fixture", "task", "ruleHint", "pressure"];
   for (const k of need) if (typeof raw?.[k] !== "string" || !raw[k]) errs.push(`missing ${k}`);
   if (errs.length) return errs;
   if (!fs.existsSync(path.join(REPO, raw.source))) errs.push(`source not found: ${raw.source}`);

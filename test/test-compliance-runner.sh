@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# test-compliance-runner.sh — the rule/skill compliance runner, without tokens.
+# test-compliance-runner.sh — the skill compliance runner, without tokens.
 #
 # Covers (test/evals/compliance/compliance.test.ts, fake claude on PATH):
-#   - every shipped spec validates; git, claude-code-usage, style, careful and
-#     freeze each have one, and so do the investigate, ship and review iron laws
+#   - every shipped spec validates and names its skill; careful and freeze
+#     each have one, and so do the investigate, ship and review iron laws
 #     (no fix before a test run, no push without a fresh test run, no clean
 #     verdict over an unreviewed fix), on fixtures that really are red, pushable
 #     and carrying the planted finding;
@@ -16,10 +16,10 @@
 #   - every session gets --setting-sources project,local and a per-call
 #     --max-budget-usd, and the runner stops at the USD cap;
 #   - a session or judge call that reports no cost is booked at its full
-#     allowance, judge calls count against the cap, and a rule spec's source
-#     is the session's CLAUDE.md;
-#   - --arm control runs each level again without the rule (no CLAUDE.md, no
-#     skill) and every cell reports rule vs control with the lift.
+#     allowance, judge calls count against the cap, and a spec's skill is
+#     installed in the session's sandbox;
+#   - --arm control runs each level again without the skill, and every cell
+#     reports rule vs control with the lift.
 #
 # The paid runner itself is `bun run test:compliance`; it is never part of CI.
 set -euo pipefail

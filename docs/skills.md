@@ -356,7 +356,7 @@ Save working context to resume later.
 
 Captures: current branch and HEAD commit, uncommitted changes summary, decisions made, work remaining, open questions. Writes to a context file you can restore in a future session. `/context-save <title> -- <next focus>` records what the next session should start on as its Next Focus.
 
-In Claude Code a PreCompact hook also writes a git-state snapshot before every compaction; `/context-restore` lists them. A snapshot is not a save — it holds git state and the transcript path only.
+If you register the PreCompact hook (`docs/hook-verification.md`), it also writes a git-state snapshot before every compaction; `/context-restore` lists them. A snapshot is not a save — it holds git state and the transcript path only.
 
 Triggers: `save context`, `context save`, `save my place`
 
@@ -382,7 +382,7 @@ The same hook runs on Edit and Write: an edit to a gate file — lint, format an
 
 PowerShell (Claude Code's shell on Windows) and any `pwsh`/`powershell`/`cmd` launched from Bash get a trimmed Windows set: recursive or forced `Remove-Item` and its aliases, `Get-ChildItem -Recurse` piped into `Remove-Item`, cmd `rd /s` and `del /s`, `Format-Volume`/`Clear-Disk`, `[IO.Directory]::Delete`, `Start-Process` launching a shell, and `-EncodedCommand`/`Invoke-Expression`/the `&` call operator on an expression, which cannot be inspected. All of them prompt.
 
-Active for the session until you end it. There is no `/uncareful`, and `/unfreeze` does not turn it off: start a new session. The hook runs in Claude Code, and in Copilot CLI once the configuration payload has installed `~/.copilot/hooks/vibestack.json` — there it is always on, not per session, and it covers gate-file edits as well as commands. In Cursor, Kiro, Codex and a skills-only Copilot install `/careful` is instruction-only.
+Active for the session until you end it. There is no `/uncareful`, and `/unfreeze` does not turn it off: start a new session. The hook runs in Claude Code. In Cursor, Kiro, Codex and Copilot CLI `/careful` is instruction-only.
 
 **Your own patterns.** Add one POSIX ERE per line to
 `~/.vibestack/careful-patterns.txt` (or, for one project only,
@@ -413,7 +413,7 @@ A tool path of `~` or `~/...` is expanded to your home directory before the chec
 
 Read and Bash operations are unaffected.
 
-The boundary lives in the state file, not in the session: it persists until `/unfreeze`, and any later session that loads the freeze hook (`/freeze`, `/guard`, `/investigate`) enforces it again. The hook runs in Claude Code, and in Copilot CLI once the configuration payload has installed `~/.copilot/hooks/vibestack.json`. In Cursor, Kiro, Codex and a skills-only Copilot install `/freeze` is instruction-only.
+The boundary lives in the state file, not in the session: it persists until `/unfreeze`, and any later session that loads the freeze hook (`/freeze`, `/guard`, `/investigate`) enforces it again. The hook runs in Claude Code. In Cursor, Kiro, Codex and Copilot CLI `/freeze` is instruction-only.
 
 Triggers: `freeze edits to directory`, `lock editing scope`, `restrict file changes`, `only edit this folder`
 
@@ -433,7 +433,7 @@ Full safety mode: `/careful` + `/freeze` combined.
 
 Activates the destructive-command guard (warnings, plus the non-overridable tier described under `/careful`) and edit-scope restriction in one command. Use when touching production systems or debugging live issues.
 
-The edit boundary persists in `~/.vibestack/freeze-dir.txt` until `/unfreeze`, across sessions. Ending the session turns off the destructive-command guard only. The hooks run in Claude Code, and in Copilot CLI once the configuration payload has installed `~/.copilot/hooks/vibestack.json` (where the destructive-command guard is always on). In Cursor, Kiro, Codex and a skills-only Copilot install `/guard` is instruction-only.
+The edit boundary persists in `~/.vibestack/freeze-dir.txt` until `/unfreeze`, across sessions. Ending the session turns off the destructive-command guard only. The hooks run in Claude Code. In Cursor, Kiro, Codex and Copilot CLI `/guard` is instruction-only.
 
 Triggers: `full safety mode`, `guard against mistakes`, `maximum safety`, `guard mode`, `lock it down`
 

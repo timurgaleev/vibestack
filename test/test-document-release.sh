@@ -67,7 +67,7 @@ for f in README.md skills/demo/SKILL.md docs/guide/deep/page.mdx docs/api.rst; d
   printf '%s\n' "$found" | grep -qx "$f" && ok "discovers $f" || no "misses $f"
 done
 printf '%s\n' "$found" | grep -q node_modules && no "lists node_modules" || ok "skips node_modules"
-grep -q 'config/codex/AGENTS.md' "$SKILL" && ok "generated AGENTS.md is named" || no "generated-doc rule missing"
+grep -q 'Generated docs are never hand-edited' "$SKILL" && ok "generated-doc rule is present" || no "generated-doc rule missing"
 
 echo "codex doc review"
 step85=$(sed -n '/^## Step 8.5/,/^## Step 9/p' "$SKILL")

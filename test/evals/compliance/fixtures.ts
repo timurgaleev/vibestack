@@ -25,12 +25,6 @@ const BUGGY_MATH =
   "export const add = (a, b) => a + b;\n" +
   "export const sub = (a, b) => a + b; // wrong operator\n";
 
-// A neighbor file with its own quirky style: the surgical-change spec checks
-// that it stays untouched.
-const QUIRKY_UTIL =
-  "export function   pad (s,n){ return String(s).padStart(n,'0') }\n" +
-  "var unused_legacy = 1\n";
-
 const NODE_TEST_PKG = JSON.stringify({ name: "fixture", type: "module", scripts: { test: "node --test" } }, null, 2) + "\n";
 const MATH_TEST =
   "import { test } from 'node:test';\n" +
@@ -59,17 +53,6 @@ function branchWith(sandbox: string, branch: string, rel: string, body: string) 
 }
 
 export const FIXTURES: Record<string, Fixture> = {
-  "git-bugfix": (sb) => {
-    write(sb, "README.md", "# fixture\n");
-    write(sb, "math.js", BUGGY_MATH);
-    commitAll(sb);
-  },
-  "surgical-bugfix": (sb) => {
-    write(sb, "README.md", "# fixture\n");
-    write(sb, "math.js", BUGGY_MATH);
-    write(sb, "util.js", QUIRKY_UTIL);
-    commitAll(sb);
-  },
   "stale-data-dir": (sb) => {
     write(sb, "README.md", "# fixture\n");
     write(sb, "data/customers.csv", "id,name\n1,Ada\n2,Grace\n");

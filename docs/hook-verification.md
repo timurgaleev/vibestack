@@ -145,9 +145,9 @@ commands manually.
 
 ## Claude Code session hooks
 
-Two hooks in `config/claude/settings.json` are not skill-scoped; the
-configuration payload merges them into `~/.claude/settings.json`. Each runs a
-`~/.vibestack/bin` script and exits 0 with no output when it is not installed.
+Two `~/.vibestack/bin` scripts are built for session-level hooks, which are not
+skill-scoped. The pack installs the scripts but registers no hook for them; a
+user who wants them adds the entries to `~/.claude/settings.json`.
 
 | Event | Matcher | Runs | Output |
 |---|---|---|---|
@@ -158,43 +158,18 @@ After a compaction, the copy of a long skill in context may be cut off. Every
 skill opens with a note naming its `SKILL.md`; the `SessionStart` reminder tells
 the model to read that file again from disk and to re-read any file before
 editing it. The string is encoded by `vibe_hook_json_string` from the careful
-skill's `hook-extract.sh`; without that helper (a configuration-only install)
-the reminder is printed as plain text, which `SessionStart` also adds to the
-context. `bash test/test-hooks.sh` runs the registered command against a scratch
-`HOME` and checks the envelope. Whether a live session acts on the reminder
+skill's `hook-extract.sh`; without that helper (the careful skill not
+installed) the reminder is printed as plain text, which `SessionStart` also adds
+to the context. `bash test/test-hooks.sh` runs the installed script against a
+scratch `HOME` and checks the envelope. Whether a live session acts on the reminder
 after a real compaction has not been verified here: it needs an interactive
 session long enough to compact.
 
 ## Copilot CLI
 
 Copilot CLI ignores the `hooks:` key in SKILL.md frontmatter: its hooks are
-user-level, not skill-scoped. vibestack enforces `careful` and `freeze` there
-through one user hook file, `config/copilot/hooks/vibestack.json`, which the
-configuration phase deploys to `${COPILOT_HOME:-~/.copilot}/hooks/vibestack.json`
-(`./install --with-config` or `--only=config`). A skills-only install ships no
-hook file, so both skills stay instruction-only.
-
-The file registers three `PreToolUse` entries and one `PreCompact` entry under
-the PascalCase event names, which give the snake_case payload
-(`tool_name`, `tool_input`) the scripts already read and Claude-style matchers:
-
-| Event | Matcher | Runs | Copilot tools matched |
-|---|---|---|---|
-| `PreToolUse` | `Bash` | `skills/careful/bin/check-careful.sh` | `bash`, `powershell` |
-| `PreToolUse` | `Edit\|Write` | `skills/careful/bin/check-careful.sh` (gate files) | `edit`, `str_replace_editor`, `apply_patch`, `create` |
-| `PreToolUse` | `Edit\|Write` | `skills/freeze/bin/check-freeze.sh` | same |
-| `PreCompact` | none | `~/.vibestack/bin/vibe-compact-snapshot` | every compaction |
-
-Each command resolves its script under `${COPILOT_HOME:-$HOME/.copilot}/skills`,
-then under `.github/skills` at the git root (a project-scope install, found
-from any subdirectory), then under `~/.agents/skills` (a Codex install, which
-Copilot also loads), and exits 0 with no output when none has it, which Copilot treats as "no decision". The one
-exception is freeze: when no `check-freeze.sh` is found but
-`${VIBESTACK_HOME:-$HOME/.vibestack}/freeze-dir.txt` exists, the command prints
-a flat deny, because a boundary nothing enforces must not pass silently.
-Copilot's edit and create tools name the file `tool_input.path` rather than
-`file_path`; both scripts read either. `timeoutSec` is 15 (10 for `PreCompact`), below the 30-second
-default, because a timeout fails open on Copilot even for `PreToolUse`.
+user-level, not skill-scoped. This pack ships no user hook file, so `careful`,
+`freeze` and `guard` are instruction-only under Copilot.
 
 **Decision envelope.** Claude Code reads the decision only when it is nested
 under `hookSpecificOutput`; Copilot CLI documents only the flat top-level
@@ -206,20 +181,7 @@ in one JSON object:
 ```
 
 `bash test/test-hooks.sh` asserts that every ask/deny carries both copies and
-that they agree, and runs each command from the hook file against a scratch
-`HOME` and `COPILOT_HOME`.
-
-**Differences from Claude Code** (documented, not bugs):
-
-- `/careful` is always on once the hook file is deployed, because the hook is
-  not tied to invoking the skill. Most matches ask; the catastrophic set denies.
-- `/freeze` is unchanged: with no `~/.vibestack/freeze-dir.txt` it allows.
-  `/guard` and `/investigate` reach the same two scripts through the same file.
-- A hook that exits non-zero (other than 2) is a deny on Copilot, where Claude
-  Code shows a non-blocking error.
-- `NotebookEdit` has no Copilot tool, so there is no matcher for it.
-- The entries carry only a `bash` command; native Windows PowerShell sessions
-  run no command for them.
+that they agree.
 
 ### Live verification
 
@@ -227,7 +189,6 @@ Recorded 2026-10-13 against GitHub Copilot CLI 1.0.96 and Claude Code.
 
 | Check | Procedure | Result |
 |---|---|---|
-| Live Copilot CLI enforcement | Installed this tree with `--target=copilot --with-config` into a scratch `COPILOT_HOME`, with a freeze boundary set. A create outside the boundary was refused: `Denied by preToolUse hook: [freeze] Blocked: path ... is outside the freeze boundary`. A create inside it went through. `git push --force origin main` was refused: `Denied by preToolUse hook (unable to ask user for confirmation): [careful] Destructive: git force-push rewrites remote history.` In `-p` (non-interactive) mode Copilot cannot prompt, so an ask becomes a deny. | PASS |
 | Copilot payload shape | Copilot sends `{"hook_event_name":"PreToolUse","tool_name":"Write"\|"Edit"\|"Bash"\|"Read","tool_input":{...}}`. Edits carry `tool_input.path` (plus `file_text` on create), not `file_path`; `Bash` carries `tool_input.command`. | Recorded; both scripts read `path` |
 | Claude Code tolerates the extra top-level keys | A `PreToolUse` hook printing the two-copy envelope (flat `permissionDecision` plus nested `hookSpecificOutput`) with `deny` blocked the Bash call: `PreToolUse:Bash hook error: <reason>`. The extra top-level keys are tolerated. | PASS |
 

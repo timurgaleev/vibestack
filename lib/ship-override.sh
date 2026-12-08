@@ -5,7 +5,7 @@
 # that name while it is on. "skillOverrides": {"ship-local": "off"} in
 # ~/.claude/settings.json turns off only that built-in (/steward stays on).
 # Without it the pack's /ship is installed but never loads, so every user-scope
-# install that lands the claude skills sets it, not only the configuration phase.
+# install that lands the claude skills sets it.
 #
 # Ownership: the key is written only when absent, and only then is the marker
 # written; ship_override_revert removes the key only when that marker is present

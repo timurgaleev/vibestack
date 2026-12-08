@@ -58,7 +58,7 @@ vibe_hook_json_string() {
 #   only the flat top-level form, so the same decision is emitted at both
 #   levels in one object; each host reads the copy it understands.
 #
-#   VIBESTACK_HOOK_HOST=codex (set by ~/.codex/hooks.json): Codex treats any
+#   VIBESTACK_HOOK_HOST=codex (set by a Codex hook entry): Codex treats any
 #   output key it does not know as a failed hook and runs the tool, so only the
 #   nested copy is printed. Codex has no "ask" either, so an ask becomes a deny
 #   whose reason tells the model to ask the user; `!` commands skip hooks.

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.63.0 — 2026-12-08
+
+### Removed
+
+- The pack no longer installs agent configuration. `config/` (global
+  instructions, rules, agents and settings for Claude Code, Codex, Cursor, Kiro
+  and Copilot), its sync library, the Codex and Copilot instruction generators
+  and their tests are gone; vibestack installs skills only. Configuration files
+  an earlier version installed are left exactly where they are and are no
+  longer updated or removed — the README lists where to find them.
+
+### Changed
+
+- Old install scripts keep working: `./install --with-config`, `--no-config`,
+  `--caveman`/`-C`, `--ponytail`/`-Y`, `--deliberation`/`-D` and `--no-rtk`/`-R`
+  print one notice and install the skills; `--only=config` prints it and exits 0
+  without writing anything; `./uninstall --with-config` removes the skills only.
+  `vibe-context-budget --config-dir` is accepted and ignored.
+- `/careful`, `/freeze` and `/guard` state plainly that Codex CLI and Copilot CLI
+  get no hook from the pack, so there they are instruction-only.
+- `/context-save` and `/context-restore` describe the PreCompact snapshot as
+  present only when the user registered the hook.
+
 ## 1.62.2 — 2026-12-07
 
 ### Fixed

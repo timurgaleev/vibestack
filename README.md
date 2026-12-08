@@ -17,10 +17,6 @@ exposes by name. You type `/review` instead of "check my code," and a written
 process runs: read the diff, look for the things that actually break, report with
 evidence. Same for planning, debugging, security, shipping.
 
-It also installs the standing rules those commands assume — plan before coding,
-never commit without being asked, write commits in the author's voice — so the
-assistant behaves that way between commands too.
-
 Works in Claude Code, Cursor, Kiro, Codex CLI and GitHub Copilot CLI from one
 source. MIT, no
 telemetry, no account, no cloud service of its own. Some commands do reach out
@@ -32,7 +28,6 @@ runs.
 |---|---|
 | A command per job, not a prompt per job | The process is written down once and runs the same way every time |
 | A second pass before you ship | `/review` runs an adversarial pass in a fresh context, and a genuine second model when the Codex CLI is installed — it says which one it got |
-| Standing rules, always on | The assistant plans and asks before it commits, without being reminded |
 | One source, five runtimes | Switch tools and keep the same commands — nothing is vendor-shaped |
 | Plain bash, no daemon | `git pull && ./install` is the whole update story |
 | Your machine by default | State lives in `~/.vibestack/`. Nothing phones home; the commands that call another model say so first |
@@ -41,8 +36,8 @@ runs.
 
 ## Install
 
-Needs bash 4+ and, for the merge step below, python3 — [the full
-list](#requirements) says what happens when one is missing. Clone anywhere
+Needs bash 4+ and python3 — [the full list](#requirements) says what happens
+when one is missing. Clone anywhere
 **outside** an agent's skills folder; a checkout inside one gets indexed twice
 and every command shows up doubled.
 
@@ -50,16 +45,6 @@ and every command shows up doubled.
 git clone https://github.com/timurgaleev/vibestack ~/vibestack
 ~/vibestack/install
 ```
-
-That installs the commands. The standing rules are a second, opt-in step, because
-they write into files you may already own:
-
-```bash
-~/vibestack/install --with-config -n   # show every change, write nothing
-~/vibestack/install --with-config      # apply
-```
-
-It never clobbers what it finds — [see how below](#how-it-writes-into-your-files).
 
 ---
 
@@ -91,8 +76,7 @@ In Codex CLI the same commands are `$office-hours`, `$review`, `$ship` — `/` i
 reserved there for Codex's own commands. Copilot CLI uses `/name` like Claude Code,
 reading the commands from `${COPILOT_HOME:-~/.copilot}/skills` (or `.github/skills`
 in a project-scope install). A Codex-only install already shows up in Copilot
-too, because Copilot also reads `~/.agents/skills` — without the hooks or the
-standing rules.
+too, because Copilot also reads `~/.agents/skills`.
 
 ---
 
@@ -136,59 +120,13 @@ release. **[Every command, with what it does: `docs/skills.md`](docs/skills.md)*
 
 ---
 
-## How it writes into your files
-
-`--with-config` deploys into `~/.claude`, `~/.cursor`, `~/.kiro`, `~/.codex` and
-`~/.copilot` —
-directories that already hold your settings. That is the part worth understanding
-before you run it, so here is the whole contract.
-
-<p align="center">
-  <img src="./docs/assets/merge-guard.svg" alt="Everything above the managed marker belongs to the repository and is replaced each sync; everything below it is yours and is carried across untouched. A file that cannot be parsed, a merged result that would not parse, and a missing parser all leave the file byte-identical and report the refusal." width="100%">
-</p>
-
-- **A marker splits each shared file.** Above it is ours and gets replaced; below
-  it is yours and is carried across untouched. `rtk init`'s `@RTK.md` line and
-  your own house rules live below it and survive every sync.
-- **Settings are merged, not overwritten.** Keys you added stay. Permission
-  arrays are unioned rather than replaced. Where a key exists on both sides the
-  repo's value wins, so an edit to a key the pack also sets does not survive a
-  sync — put anything you want kept under a key the pack does not touch.
-- **It refuses rather than guesses.** A file it cannot parse, a merge whose result
-  would not parse, or a missing parser all end the same way: the file is left
-  byte-identical and the run exits non-zero saying so.
-- **Uninstall removes only what it recorded installing.** `./uninstall
-  --with-config` deletes the files in its own manifest, strips its own marked
-  region, and takes back the keys it merged in — each restored to the value it
-  had before, or dropped if it had none. A value you changed since installing is
-  kept, and the run says so. Codex's `config.toml` is the one exception: that
-  merge is line-based and records nothing to undo.
-
-**What it costs you in context:** the always-on part is 13 rule files plus an
-index — 31 KB, about 7,800 tokens, **3.9% of a 200k window**. The 33 sub-agents
-load only when a command hands work to one. Codex gets a single self-contained
-`AGENTS.md` instead, at about 5,900 tokens, and Copilot a generated
-`copilot-instructions.md` plus the same sub-agents as `agents/*.agent.md`.
-
-**The trust decision, stated plainly.** The payload adds `Bash(*)` to Claude
-Code's allow-list and sets `defaultMode: acceptEdits` — together that is "run
-shell commands and apply edits without asking me each time". Preview it with
-`--with-config -n` before you decide, and read
-[`SECURITY.md`](SECURITY.md) for how to tighten it. `./uninstall --with-config`
-revokes both again — removing the pack removes the permission it was granted.
-
-Full reference: [`docs/configuration.md`](docs/configuration.md).
-
----
-
 ## Requirements
 
 | | Needed for | If it is missing |
 |---|---|---|
 | One of Claude Code, Cursor, Kiro, Codex CLI, Copilot CLI | Anything at all | Undetected runtimes are skipped, not failed |
 | bash 4+ | The installer's own arrays | It refuses and tells you `brew install bash` — the commands themselves run on 3.2 |
-| python3 | Merging `settings.json` and `hooks.json` | The merge is refused, never performed unchecked; the rest installs |
-| python3 **3.11+** | Merging Codex's `config.toml` (needs `tomllib` to verify the result) | Same: refused, not written unchecked. macOS ships 3.9 as `/usr/bin/python3` |
+| python3 | Turning off Claude Code's built-in `/ship` in `~/.claude/settings.json`, so the pack's `/ship` loads | The setting is skipped with a note; the rest installs |
 | `gh` | The 23 commands that touch pull requests or issues | Those commands say so and stop |
 
 ---
@@ -197,16 +135,20 @@ Full reference: [`docs/configuration.md`](docs/configuration.md).
 
 ```bash
 ./install --target=all             # Claude Code + Cursor + Kiro + Codex + Copilot, non-interactive
-./install --only=config            # the standing rules alone
 ./install --scope=project --project-root=.   # pin the commands into this repo, for a team
 ./install --dry-run                # preview everything, write nothing
 git pull && ./install              # update
-./uninstall --with-config          # remove, including the deployed configuration
+./uninstall --target=all           # remove the commands from every runtime
 vibestack doctor                   # what is installed, where, and whether it is current
 ```
 
+Upgrading from a version that installed agent configuration (`--with-config`):
+those files stay where they are and are no longer updated or removed by the
+pack. Each file it wrote is listed in `~/.local/state/vibekit/manifest_<target>`;
+delete them by hand if you no longer want them. If `/freeze` was on, remove
+`~/.vibestack/freeze-dir.txt` too, or a leftover freeze hook keeps blocking edits.
+
 - [`docs/skills.md`](docs/skills.md) — every command, in detail
-- [`docs/configuration.md`](docs/configuration.md) — the standing rules, statusline, sub-agents
 - [`ETHOS.md`](ETHOS.md) — the six principles behind the design
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — add your own command in minutes
 - [`docs/agent-skills-compatibility-audit.md`](docs/agent-skills-compatibility-audit.md) — what each runtime actually supports
@@ -217,10 +159,8 @@ vibestack doctor                   # what is installed, where, and whether it is
 
 > **Caveat worth knowing.** `/careful`, `/freeze` and `/guard` enforce hard blocks in
 > Claude Code. In Cursor and Kiro they degrade to a soft nudge the model can talk
-> itself past, and on Codex CLI the hooks have never been verified. On Copilot CLI
-> they are enforced by a user hook file (`~/.copilot/hooks/vibestack.json`) that
-> installs only with `--with-config`; there `/careful` is always on, not per
-> session. Treat them as a seatbelt outside Claude Code, not a lock — the
+> itself past. On Codex CLI and Copilot CLI they are instruction-only: neither runs
+> a skill's own hooks, and this pack wires no user-level hooks for them. Treat them as a seatbelt outside Claude Code, not a lock — the
 > compatibility audit has the per-runtime detail.
 
 <p align="center">

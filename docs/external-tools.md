@@ -27,10 +27,9 @@ the [Agent Skills open standard](https://agentskills.io/specification):
   Codex's own commands and does not complete skill names.
   Runtime hooks unverified — same status as Cursor/Kiro before their Track B pass.
 - **GitHub Copilot CLI** — `${COPILOT_HOME:-~/.copilot}/skills/` (user scope),
-  `.github/skills` (repo scope); invoked as `/name`. Hooks are user-level there,
-  so `/careful` and `/freeze` are enforced by `~/.copilot/hooks/vibestack.json`,
-  which only `--with-config` installs; with it, `/careful` is always on. Copilot
-  also reads `~/.agents/skills`, so a Codex-only install already exposes the
+  `.github/skills` (repo scope); invoked as `/name`. Hooks are user-level there
+  and the pack ships none, so `/careful` and `/freeze` are instruction-only.
+  Copilot also reads `~/.agents/skills`, so a Codex-only install already exposes the
   skills to it.
 
 Other Agent-Skills-compatible runtimes (Gemini CLI, Antigravity, OpenCode,
