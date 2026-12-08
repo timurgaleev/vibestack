@@ -18,10 +18,6 @@ and add the copilot column to the audit matrix.
 
 ### Live runtime checks
 
-- **Cursor permission grammar.** Whether a real `cursor-agent` honours the
-  `Shell(...)` denies in `config/cursor/cli-config.json` (for example refuses
-  `shutdown -h +999`). The grammar follows Cursor's documentation; the runtime
-  behaviour is unverified.
 - **Compaction re-anchor.** Whether a Claude Code session that really compacts
   keeps only the head of a long skill, and acts on the `SessionStart` reminder
   `vibe-compact-reanchor` adds. Needs an interactive session long enough to
@@ -42,7 +38,7 @@ and add the copilot column to the audit matrix.
 
 ### Compaction re-anchor hook (2026-11-08)
 
-A `SessionStart` hook with the `compact` matcher in `config/claude/settings.json`
+A `SessionStart` hook with the `compact` matcher, registered by the user,
 runs `bin/vibe-compact-reanchor`, which adds an `additionalContext` reminder to
 re-read the running skill's `SKILL.md` and any file before editing it. The
 envelope is encoded with the careful skill's `vibe_hook_json_string`; without it
@@ -64,14 +60,6 @@ Shipped in the next release. `copilot` joins `ALL_TARGETS`, so `./install`,
   `~/.copilot/skills` above `~/.agents/skills`, so a machine with both codex and
   copilot installed lists each skill once. A codex-only install is already
   visible to Copilot through `~/.agents/skills`.
-- The configuration payload deploys `copilot-instructions.md` (generated,
-  append-managed under its own end marker), `agents/*.agent.md` (generated from
-  every Claude agent, `model` dropped), `hooks/vibestack.json` (whole file) and
-  `settings.json` (fill-missing, carrying only `includeCoAuthoredBy: false`, so
-  Copilot adds no AI co-author trailer). `config.json` is never touched.
-- Copilot hooks are user-level, so with the payload installed `/careful` is
-  always on and `/freeze` enforces whenever its boundary file exists. The hook
-  file ships only with `--with-config` / `--only=config`.
 
 **Completed:** next release (2026-10-13)
 

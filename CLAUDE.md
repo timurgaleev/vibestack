@@ -88,8 +88,8 @@ Each rule has a suite that fails the build; the suite holds the detail.
   and a regression test is proven red before the fix. Include
   `lib/snippets/test-value-bar.md` in any skill that writes or proposes tests.
   (`test/test-test-value-bar.sh`)
-- **A discipline-rule edit runs its compliance spec before and after.** When a skill
-  edit changes a rule with a spec in `test/evals/compliance/specs/`, run
+- **A skill discipline-rule edit runs its compliance spec before and after.** When a
+  skill edit changes a rule with a spec in `test/evals/compliance/specs/`, run
   `bun run test:compliance --spec <id> --max-usd 1` on both sides of the edit; it spends
   tokens, so CI only validates the specs. (`test/test-compliance-runner.sh`)
 - **Descriptions are a context budget.** Every session lists them; keep them
@@ -236,64 +236,10 @@ bin/vibe-render-skill --check skills/<name>/SKILL.md ~/.claude/skills/<name>/SKI
 # exit 0 = no drift; exit 1 = drift; the diff is printed to stderr.
 ```
 
-## The configuration payload
-
-`config/` holds what the pack deploys into the runtimes themselves, as opposed
-to `skills/`, which holds what they load as slash commands:
-
-```
-config/claude/   CLAUDE.md, rules/, agents/, settings.json, statusline.py -> ~/.claude
-config/cursor/   settings.json, cli-config.json, hooks.json, rules/*.mdc   -> ~/.cursor
-config/kiro/     agents/default.json                                       -> ~/.kiro
-config/codex/    AGENTS.md, config.toml, hooks.json, rules/default.rules   -> ~/.codex
-config/copilot/  copilot-instructions.md, agents/*.agent.md,
-                 hooks/vibestack.json, settings.json            -> ${COPILOT_HOME:-~/.copilot}
-```
-
-`lib/config-install.sh` deploys it and `lib/config-sync.sh` holds the merge
-helpers. Both are libraries: `./install` sources them and calls
-`config_phase_run()`, and neither writes anything at source time.
-
-Three rules govern edits here:
-
-- **`config/codex/AGENTS.md` is generated**, from `config/claude/CLAUDE.md` plus
-  `config/claude/rules/` by `scripts/gen-codex-agents.py`. Edit the sources.
-- **`config/copilot/copilot-instructions.md` and `config/copilot/agents/*.agent.md`
-  are generated** — the first by `scripts/gen-codex-agents.py --target copilot`,
-  the second from `config/claude/agents/*.md` by `scripts/gen-copilot-agents.py`.
-  Edit the sources. Nothing ever writes `~/.copilot/config.json`: that is
-  Copilot's own internal state.
-- **The marker strings and the manifest directory are frozen.** They name state
-  already written to installed machines (`~/.claude/CLAUDE.md` carries the end
-  marker; `~/.local/state/vibekit/` holds the per-target manifests). Renaming
-  either orphans that state and duplicates managed blocks on the next sync.
-- **The manifest is the ownership record for whole files.** A file the install
-  recorded may be pruned or uninstalled; anything else on disk belongs to the
-  user.
-- **The pre/post snapshots are the ownership record for merged keys.** A merged
-  file is co-owned, so the install writes `premerge_<target>_<file>` (once, the
-  state before the pack first arrived) and `postmerge_<target>_<file>` (every
-  sync, what it left). A key still holding the post value, and differing from
-  the pre value, is ours alone — `uninstall --with-config` restores the pre
-  value or drops the key. Nothing in that comparison knows how any individual
-  merge works, which is why one mechanism covers the repo-authoritative merges
-  and the fill-missing ones alike. Codex's `config.toml` is excluded: its merge
-  is line-based, not document-level.
-- **Never rewrite the pre snapshot.** A later sync's "before" already contains
-  our own keys, so overwriting it teaches uninstall that none of them are ours.
-  `test-config-uninstall-keys.sh` covers exactly this.
-
-`bash test/test-config-phase.sh` runs real installs into isolated HOMEs and is
-the suite to run after touching any of this;
-`bash test/test-config-uninstall-keys.sh` covers the round trip back out.
-
 ## Install and update
 
 ```bash
 ./install                          # interactive: asks per-target (claude, cursor, kiro, codex, copilot)
-./install --with-config            # skills + the configuration payload
-./install --only=config            # the configuration payload alone
-./install --no-config              # skills only (the default)
 ./install --target=all             # all five, non-interactive
 ./install --target=claude          # claude only
 ./install --target=cursor,kiro     # cursor + kiro
@@ -305,7 +251,6 @@ the suite to run after touching any of this;
 ./install --dry-run --target=all   # preview, no writes
 
 ./uninstall                        # claude only (default for v1.3.x compat)
-./uninstall --with-config          # also remove the deployed configuration
 ./uninstall --target=all           # remove from all five
 ./uninstall --target=cursor        # cursor only
 ```
@@ -329,7 +274,7 @@ there). Adding a runtime is one row per map. The `agents/openai.yaml` manifest
 registers the pack with Codex. Copilot honors `COPILOT_HOME` in every map, and
 its project root is `.github/skills` — its highest-priority project location.
 Copilot also reads `~/.agents/skills`, so a codex-only install is already
-visible there (skills only, no hooks or instructions); when both targets are
+visible there; when both targets are
 installed, Copilot's own root wins by name and each skill lists once.
 
 **Withdrawing a skill needs the install manifest.** `prune_removed_skills`
@@ -367,11 +312,10 @@ Kiro, Codex CLI and Copilot CLI by default. Three implications:
 
 2. **Hook-bearing skills (`hooks:` frontmatter) get a tier disclosure.**
    Claude Code intercepts via `PreToolUse`. Cursor/Kiro behavior is
-   verified manually per `docs/hook-verification.md`. Copilot hooks are
-   user-level, not skill-scoped: `config/copilot/hooks/vibestack.json` wires
-   `check-careful.sh` and `check-freeze.sh` for every session, installed only
-   with the configuration payload — so under Copilot `/careful` is always on.
-   The install prints a one-line warning when hook-bearing skills land in
+   verified manually per `docs/hook-verification.md`. Codex CLI and Copilot
+   CLI ignore skill-scoped hooks and the pack wires no user-level hooks for
+   them, so there the hook-bearing skills are instruction-only. The install
+   prints a one-line warning when hook-bearing skills land in
    non-Claude targets.
 
 3. **Run `bash test/test-install-integration.sh` after touching install/
@@ -438,8 +382,7 @@ double-bump.
 - [ ] README skills table updated
 - [ ] `docs/skills.md` entry added (the full per-skill reference)
 - [ ] `skills/vibe/SKILL.md` router updated so the skill is reachable by name
-- [ ] Routing row added in `config/claude/rules/skills.md` and the command count
-      in `docs/assets/skill-map.svg` updated
+- [ ] Command count in `docs/assets/skill-map.svg` updated
 - [ ] `./install` runs without errors
 - [ ] `bash test/test-source-lint.sh`, `bash test/test-fresh-shell-vars.sh`,
       `bash test/test-untrusted-shell-text.sh`, `bash test/test-dispatch-flags.sh`

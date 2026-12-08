@@ -23,11 +23,12 @@ and Codex caps its initial skill list at 2% of the context window (or 8,000
 chars), shortening descriptions and possibly omitting skills beyond that — with
 63 skills, some may not surface in the initial list.
 
-**Codex hooks (careful, freeze, guard) — verified live on codex-cli 0.172.0.**
-The configuration payload ships `~/.codex/hooks.json`: `PreToolUse` on `Bash`
-runs `check-careful.sh`, and on `apply_patch` runs `check-freeze.sh`, both from
-`~/.agents/skills/<skill>/bin/` with `VIBESTACK_HOOK_HOST=codex`. What the live
-run showed, and what the hooks do about it:
+**Codex hooks (careful, freeze, guard).** Codex reads hooks only from its
+user-level `~/.codex/hooks.json`, never from a skill's `hooks:` frontmatter, and
+this pack ships no hook file, so the three hook-bearing skills are
+instruction-only under Codex. The hook scripts keep a Codex mode
+(`VIBESTACK_HOOK_HOST=codex`), verified live on codex-cli 0.172.0 and covered by
+`test/test-hooks.sh`:
 
 - Codex reads only `hookSpecificOutput`. Output carrying any other key (the flat
   Copilot copy) is a failed hook and the tool runs, so in Codex mode the hooks
@@ -41,8 +42,7 @@ run showed, and what the hooks do about it:
   `Update File`, `Delete File` and `Move to` headers, relative to that `cwd`,
   and denies a patch it cannot read while a boundary is set.
 - Codex runs a hook only after the user trusts it (startup prompt or `/hooks`);
-  an untrusted hook is skipped silently. Tier there: careful full, freeze full
-  for `apply_patch` (shell writes are not checked), guard full.
+  an untrusted hook is skipped silently.
 
 **GitHub Copilot CLI** is the fifth target, at `${COPILOT_HOME:-~/.copilot}/skills/`
 (user) and `.github/skills` (repo, its highest-priority project location). It
@@ -51,13 +51,9 @@ reads the same file shape — unknown frontmatter fields such as `triggers:` and
 form to learn. Its runtime column is not in the per-skill table either; Track B
 has not been run against it. What differs:
 
-- **Hooks are user-level, not skill-scoped.** The `hooks:` frontmatter is inert.
-  The configuration payload ships `~/.copilot/hooks/vibestack.json`, which runs
-  `check-careful.sh` on `Bash` and `check-freeze.sh` on `Edit|Write` for every
-  session — so with the payload installed `careful` is **always on** under
-  Copilot, and `freeze` enforces whenever its boundary file exists. Without
-  `--with-config` the three hook-bearing skills are instruction-only. A hook
-  script crash is a deny there; a hook timeout fails open.
+- **Hooks are user-level, not skill-scoped.** The `hooks:` frontmatter is inert,
+  and this pack ships no user hook file, so the three hook-bearing skills are
+  instruction-only under Copilot.
 - **`allowed-tools` is not translated.** The Claude tool names are left as
   written; whether Copilot maps them to its own tools is unverified, and the
   worst case is a permission prompt where Claude Code would pre-approve.
@@ -91,8 +87,7 @@ mechanically rather than hand-maintained — the token often arrives through an
 `{{include}}`d snippet, so it cannot be read off a skill's own source; regenerate
 the list with the same sentinel-render probe `test/test-install-integration.sh`
 uses. The matrix column leaves out the re-anchor note line, which every skill
-carries (`test/test-skill-prefix.sh`); `test/test-config-skills-routing.sh`
-checks the row's count:
+carries (`test/test-skill-prefix.sh`). The probe:
 
 ```bash
 tmp=$(mktemp -d)
@@ -208,9 +203,7 @@ field — the Agent Skills spec doesn't standardize it.
 `PowerShell` (Claude Code's shell on Windows), and the same script on `Edit` and
 `Write` for gate-file edits. Outside Claude Code `careful`,
 `freeze` and `guard` say in their bodies that they are instruction-only: nothing
-intercepts the tool call, and the freeze boundary file is not enforced. The one
-exception is Copilot CLI with the configuration payload installed, where the
-user hook file above enforces both.
+intercepts the tool call, and the freeze boundary file is not enforced.
 
 **Sub-finding F2a:** `guard` and `investigate` reuse the hook scripts of
 `careful` and `freeze` respectively, via cross-skill `${CLAUDE_SKILL_DIR}/../`

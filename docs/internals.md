@@ -262,7 +262,7 @@ touches real state. Run one directly with `bash test/<name>`.
 
 | Suite | Covers |
 |-------|--------|
-| `test-hooks.sh` | The `/careful` and `/freeze` PreToolUse hooks — decision wire format, both fail-closed polarities, the escaped-quote extractor, boundary escapes, force-push tiers — plus the Copilot user hook file and the Claude SessionStart `compact` re-anchor envelope |
+| `test-hooks.sh` | The `/careful` and `/freeze` PreToolUse hooks — decision wire format, both fail-closed polarities, the escaped-quote extractor, boundary escapes, force-push tiers — plus the `compact` re-anchor envelope `bin/vibe-compact-reanchor` prints |
 | `test-careful-replay.sh` | Destructive commands from incident reports, each beside a harmless near-twin, replayed through the `/careful` hook against a clean, dirty or on-main tree with the expected allow, ask or deny |
 | `test-brand-audit.sh` | `vibe-brand-audit` — what it must reject, and equally what it must NOT fire on |
 | `test-render-skill.sh` | `vibe-render-skill`: include expansion, nested-include rejection, infra-error handling |
@@ -292,17 +292,6 @@ touches real state. Run one directly with `bash test/<name>`.
 | `test-plan-eng-review-rubric.sh` | `/plan-eng-review` rules and the shared Implementation Tasks snippet |
 | `test-plan-design-review.sh` | `/plan-design-review` keeps plan text out of the shell, every fix behind approval, and the review log honest |
 | `test-autoplan-ledger.sh` | `/autoplan` audit records: well-formed tables and one voice record per review |
-| `test-config-claude_md_preserve.sh` | The deployed `~/.claude/CLAUDE.md` is merged, so lines a third party appended survive a sync |
-| `test-config-codex_agents.sh` | `config/codex/AGENTS.md` matches what `scripts/gen-codex-agents.py` generates from its sources |
-| `test-config-copilot.sh` | `config/copilot/copilot-instructions.md` and `agents/*.agent.md` match their generators, carry no Claude-only constructs, and every Claude agent has a Copilot twin |
-| `test-config-deliberation.sh` | The opt-in deliberation plugin install, which leaves its own config to the plugin's setup |
-| `test-config-install_bootstrap.sh` | The configuration library finds its own files under `bash -c "$(curl …)"` |
-| `test-config-rtk.sh` | `rtk init -g` runs after the settings merge, and the RTK installer is downloaded to a file before it runs |
-| `test-config-settings_merge.sh` | The shipped `settings.json` merge program, extracted and run as-is |
-| `test-config-sync.sh` | `lib/config-sync.sh`: manifest prune and fill-missing merges in a fake HOME |
-| `test-config-phase.sh` | Real configuration-phase installs into isolated HOMEs |
-| `test-config-uninstall-keys.sh` | `./uninstall --with-config` takes back the merged keys the install owns and leaves the rest |
-| `test-config-skills-routing.sh` | Every routed slash name in `rules/skills.md` exists; non-pack names are marked |
 | `test-ci-matrix.sh` | Every `test/test-*.sh` runs in the CI matrix, and `scripts/run-tests.sh` runs every suite and fails when one fails |
 | `test-claude-gate.sh` | The `/claude` parser, timeout wrapper and hermetic flags |
 | `test-codex-verdict.sh` | `/codex` grades every run, so a run that reviewed nothing reports `VERDICT: unavailable` |
@@ -338,12 +327,11 @@ touches real state. Run one directly with `bash test/<name>`.
 | `test-heredoc-compat.sh` | No heredoc of 512 B-64 KiB under `bin/` or `skills/*/bin/` runs without the `BASH_COMPAT=50` guard that keeps it off a pipe on bash 5.2+ |
 | `test-host-routing.sh` | Host-dependent routing: the `/vibe` index, the second-opinion pick, the memrain code-graph rule |
 | `test-redact-scan.sh` | `vibe-redact scan`: deterministic, fail-closed, sharing the pre-push guard's matcher |
-| `test-compliance-runner.sh` | The rule/skill compliance runner's bun tests against a fake `claude` — no tokens spent |
+| `test-compliance-runner.sh` | The skill compliance runner's bun tests against a fake `claude` — no tokens spent |
 | `test-skill-prefix.sh` | Every rendered skill carries the compaction re-anchor note within its first 20,000 bytes |
 | `test-positional-literals.sh` | No skill text carries a bare `$N` the host would replace with an invocation argument |
 | `test-python-isolation.sh` | Every inline `python3 -c` / `python3 -` in `bin/`, `lib/*.sh` and `skills/*/bin/` runs with `-I`, and a `json.py` in the working directory is never imported |
 | `test-state-root.sh` | Every state path a skill's fenced code runs honours `VIBESTACK_HOME` |
-| `test-cursor-rules-consistency.sh` | `config/cursor/rules/*.mdc` mirror `config/claude/rules/*.md`: headings, table rows and the sentences other runtimes rely on |
 | `test-address-pr-review.sh` | `/address-pr-review` reads every open thread before the first edit, checks whether code was deliberate before changing it, and applies the flake rerun rule |
 | `test-agent-eval-harness.sh` | The `/agent-eval` runner skeleton, executed against fixture cases with stubbed project functions: holdout separation and its other controls |
 | `test-aws-skills-contract.sh` | The AWS review skills scope findings to the account and region the CLI confirmed, run against a PATH `aws` shim |
