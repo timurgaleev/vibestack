@@ -162,7 +162,7 @@ then STOP with one JSON object on the last non-empty line — no code fence, no
 text after it:
 
 ```
-{"schema_version":1,"status":"updated","files_updated":["README.md"],"files_reviewed":["README.md","docs/skills.md"],"blockers":[],"decisions":["config/codex/AGENTS.md is generated: rerun scripts/gen-codex-agents.py"],"documentation_section":"**Status:** updated — ..."}
+{"schema_version":1,"status":"updated","files_updated":["README.md"],"files_reviewed":["README.md","docs/skills.md"],"blockers":[],"decisions":["docs/api.md is generated: rerun its generator"],"documentation_section":"**Status:** updated — ..."}
 ```
 
 - `status`: `updated` (edits made, no blockers), `current` (nothing to edit, no
@@ -228,9 +228,7 @@ git ls-files -z --cached --others --exclude-standard -- '*.md' '*.mdx' '*.rst' '
    generated, or whose header says so (`generated`, `DO NOT EDIT`), is rewritten
    by its generator on the next run. Edit its authored source and rerun the
    generator, or, in spawned mode, report the regeneration as a decision. In
-   vibestack itself, `config/codex/AGENTS.md` is generated from
-   `config/claude/CLAUDE.md` and `config/claude/rules/` by
-   `scripts/gen-codex-agents.py`, and a skill body assembled from
+   vibestack itself, a skill body assembled from
    `{{include lib/snippets/<name>.md}}` lines is edited in the snippet.
 
 5. Classify the changes into categories relevant to documentation:

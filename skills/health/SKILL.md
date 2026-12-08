@@ -590,15 +590,14 @@ Both tools are read-only.
 
 ```bash
 "${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-skill-usage" --days 90
-"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-context-budget" --runtime claude --rendered "$HOME/.claude/skills" --config-dir "" --top 0 --warn-only
+"${VIBESTACK_HOME:-$HOME/.vibestack}/bin/vibe-context-budget" --runtime claude --rendered "$HOME/.claude/skills" --top 0 --warn-only
 ```
 
 `vibe-skill-usage` counts `typed` (the user typed `/<name>`) and `model` (the model
 called the skill) from Claude Code transcripts, `nested` for the share found in
 subagent transcripts, and `tracked` from the slash-command analytics file. Typed and
 tracked overlap — never add them. `vibe-context-budget` gives each skill's
-description length (`--top 0` lists every skill; `--config-dir ""` skips the repo
-config payload, which an installed copy does not have).
+description length (`--top 0` lists every skill).
 
 Present one row per installed skill:
 

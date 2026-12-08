@@ -68,18 +68,9 @@ those hosts, tell the user guard mode is advisory: you will confirm before a
 destructive command and keep your own edits inside the boundary, but nothing
 blocks a tool call you get wrong.
 
-Copilot CLI is the exception. When the configuration payload is installed
-(`./install --with-config` or `--only=config`), the user hook file
-`~/.copilot/hooks/vibestack.json` (under `$COPILOT_HOME` when set) enforces
-both halves: the destructive-command and gate-file check is always on, in every
-session, and the edit boundary blocks while a freeze directory is set. Without
-the configuration payload it is instruction-only there as well.
-
-Codex CLI runs both halves too, from `~/.codex/hooks.json` (configuration
-payload, skills under `~/.agents/skills`): the destructive-command check on every
-Bash command, and the boundary on every `apply_patch`. Codex hooks cannot ask, so
-a command the check would ask about is blocked there with a reason telling you to
-stop and ask the user, who can run it themselves with `!` in Codex.
+Codex CLI and Copilot CLI ignore the skill's `hooks:` frontmatter, and this
+pack wires no user-level hooks for them, so `/guard` is instruction-only there
+as well.
 
 ## Setup
 

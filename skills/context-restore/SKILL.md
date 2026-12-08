@@ -163,8 +163,9 @@ stay candidates. `IDENTITY_CHECK_UNAVAILABLE` means the installed `vibe-slug`
 cannot classify checkpoints — say identity was not checked and suggest
 `/vibe-upgrade`.
 
-**Auto snapshots.** In Claude Code a PreCompact hook writes a git-state snapshot
-to `compact-snapshots/` before every compaction. List the ones newer than the
+**Auto snapshots.** When the user has registered the PreCompact hook in
+`~/.claude/settings.json` (see `docs/hook-verification.md`), it writes a git-state
+snapshot to `compact-snapshots/` before every compaction. List the ones newer than the
 newest saved context:
 
 ```bash

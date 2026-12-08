@@ -179,24 +179,19 @@ or `rm` against an empty or wrong path.
 ### Step 3.5: Record how the pack was installed
 
 The upgrade re-runs `./install` exactly as it was originally run — the same
-runtimes, the same scope, config only where config was deployed. It never uses
+runtimes, the same scope. It never uses
 `--yes`, which means "all five runtimes" and would widen a Claude-only install
 into Cursor, Kiro, Codex and Copilot CLI. The choices are read from what the install left
-behind: the `.vibestack-manifest` in each skills root, and the config manifests
-under `~/.local/state/vibekit/`. Substitute `REPO` (Step 2) and `_ROOT` (Step
-2.5). The result is a small replay script, printed so the user can see it.
-The optional plugin flags (`--deliberation`, `--caveman`, `--ponytail`) leave no
-manifest, so they are not replayed; plugins already installed stay in place. Tell
-the user to re-run `./install --only=config` with those flags if they want them
-refreshed too.
+behind: the `.vibestack-manifest` in each skills root. Substitute `REPO` (Step 2)
+and `_ROOT` (Step 2.5). The result is a small replay script, printed so the user
+can see it.
 
 ```bash
 REPO='<REPO>'
 _ROOT='<_ROOT>'
 _VH="${VIBESTACK_HOME:-$HOME/.vibestack}"
 REPLAY="$_VH/upgrade-replay.sh"
-_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/vibekit"
-_USER_T=""; _CFG_T=""; _PROJ_T=""
+_USER_T=""; _PROJ_T=""
 for t in claude cursor kiro codex copilot; do
   case "$t" in
     claude) r="$HOME/.claude/skills"; rel=".claude/skills" ;;
@@ -209,7 +204,6 @@ for t in claude cursor kiro codex copilot; do
      || { [ "$t" = codex ] && [ -f "${CODEX_HOME:-$HOME/.codex}/skills/vibe-upgrade/SKILL.md" ]; }; then
     _USER_T="$_USER_T,$t"
   fi
-  [ -f "$_STATE/manifest_$t" ] && _CFG_T="$_CFG_T,$t"
   # A project-scope install in the current repo that links back into this checkout.
   if [ -n "${_ROOT:-}" ] && [ -f "$_ROOT/$rel/.vibestack-manifest" ] \
      && [ "$(cd "$_ROOT/$rel" && pwd -P)" != "$(cd "$r" 2>/dev/null && pwd -P)" ]; then
@@ -219,14 +213,11 @@ for t in claude cursor kiro codex copilot; do
     done
   fi
 done
-_USER_T="${_USER_T#,}"; _CFG_T="${_CFG_T#,}"; _PROJ_T="${_PROJ_T#,}"
-if [ -z "$_USER_T$_PROJ_T$_CFG_T" ]; then
+_USER_T="${_USER_T#,}"; _PROJ_T="${_PROJ_T#,}"
+if [ -z "$_USER_T$_PROJ_T" ]; then
   echo "REPLAY_UNKNOWN — no install manifest found; cannot tell which runtimes to refresh"
   exit 1
 fi
-# RTK follows what the first install did, not what is on PATH: the config phase
-# leaves its hook in Claude's settings, and --no-rtk leaves none.
-_RTK=" --no-rtk"; grep -q 'rtk' "$HOME/.claude/settings.json" 2>/dev/null && _RTK=""
 mkdir -p "$_VH" || { echo "REPLAY_UNWRITABLE $_VH"; exit 1; }
 {
   echo '#!/usr/bin/env bash'
@@ -236,7 +227,6 @@ mkdir -p "$_VH" || { echo "REPLAY_UNWRITABLE $_VH"; exit 1; }
   if [ -n "$_PROJ_T" ]; then
     printf './install --only=skills --scope=project --project-root=%q --target=%s || exit 1\n' "$_ROOT" "$_PROJ_T"
   fi
-  if [ -n "$_CFG_T" ]; then echo "./install --only=config --target=$_CFG_T$_RTK || exit 1"; fi
 } > "$REPLAY" || { echo "REPLAY_UNWRITABLE $REPLAY"; exit 1; }
 echo "REPLAY=$REPLAY"
 sed -n '4,$p' "$REPLAY"
@@ -244,7 +234,7 @@ sed -n '4,$p' "$REPLAY"
 
 On `REPLAY_UNKNOWN`: nothing has changed yet. In an auto-upgrade, stop (see the
 stop rule below). Interactively, ask the user which runtimes vibestack is
-installed into and whether they used `--with-config`, then write `$REPLAY` with
+installed into, then write `$REPLAY` with
 those `./install --only=... --target=...` lines and continue. Project-scope
 installs in other repos are not visible from here — mention that they can be
 refreshed by running `./install --scope=project ...` in each one.

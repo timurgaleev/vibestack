@@ -54,20 +54,9 @@ hosts, tell the user that safety mode is advisory: you will stop and confirm
 before a command from the table below, but nothing intercepts it if you miss
 one.
 
-Copilot CLI is the exception. When the configuration payload is installed
-(`./install --with-config` or `--only=config`), the user hook file
-`~/.copilot/hooks/vibestack.json` (under `$COPILOT_HOME` when set) runs the same
-check on every Bash and PowerShell command and on every edit to a gate file
-(see Gate files below), so on Copilot CLI `/careful` is always on, in every
-session, whether or not it was invoked. Without the
-configuration payload it is instruction-only there as well.
-
-Codex CLI runs the check too, from `~/.codex/hooks.json` (configuration payload,
-skills under `~/.agents/skills`), on every Bash command in every session. Codex
-hooks cannot ask, so a command this check would ask about is **blocked** there,
-with a reason telling you to stop and ask the user; if they want it, they run it
-themselves by typing `!` and the command in Codex. Codex runs a new hook only
-after the user trusts it at its startup prompt or in `/hooks`.
+Codex CLI and Copilot CLI ignore the skill's `hooks:` frontmatter, and this
+pack wires no user-level hooks for them, so `/careful` is instruction-only there
+as well.
 
 ## Two tiers
 
@@ -76,9 +65,7 @@ after the user trusts it at its startup prompt or in `/hooks`.
 | HIGH | `deny` — blocked, not overridable while `/careful` is active | Recursive delete of `/`, the home directory, a top-level system folder (`/etc`, `/usr`, `/var`, ...) or a personal data folder (`~/.ssh`, `~/.aws`, `~/.config`, `~/Documents`, ...), even when it is one target among several (`rm -rf tests/ ~/`); force-push to `main`, `master` or the repo's default branch, also after git's global options (`git -C repo push -f origin main`); a raw write, format or wipe of a whole disk (`dd of=/dev/sda`, `mkfs`, `wipefs -a`, `diskutil eraseDisk`). Every statement of a compound command is read on its own, behind `sudo`, `env`, `xargs`, `bash -c '...'` or a `trap`. `--force-with-lease` never hard-denies. |
 | MEDIUM | `ask` — warns, always overridable | Every pattern in the table below. |
 
-This hook owns the deny tier on every host it runs on. Claude Code's
-`permissions.deny` prefix rules from the configuration payload are a second,
-narrower layer: they miss `sudo mkfs.ext4` and `dd of=… if=…`.
+This hook owns the deny tier on every host it runs on.
 
 This is a best-effort advisory stop, not a policy boundary: it reads the command
 as text and cannot out-parse a shell. To lift a HIGH deny, end the `/careful`
