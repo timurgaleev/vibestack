@@ -322,7 +322,7 @@ diff "$RUN/marks-orig.txt" "$RUN/marks-new.txt" && echo "MARKS: identical"
 # Quoted spans the rewrite altered or dropped, counted. Only line wraps are joined, never spaces inside a line.
 # Curly spans get their own line first: in a C locale [^”] excludes bytes, so a quote with a dash would be missed.
 for side in orig new; do
-  awk -v RS= '{ gsub(/ *\n */, " "); gsub(/“/, "\n“"); gsub(/”/, "”\n"); print }' "$RUN/prose-$side.txt" \
+  awk -v RS= '{ gsub(/[[:space:]]*\n[[:space:]]*/, " "); gsub(/“/, "\n“"); gsub(/”/, "”\n"); print }' "$RUN/prose-$side.txt" \
     | grep -oE '^“.*”$|"[^"]+"' | LC_ALL=C sort > "$RUN/marks-quotes-$side.txt"
 done
 LC_ALL=C comm -23 "$RUN/marks-quotes-orig.txt" "$RUN/marks-quotes-new.txt" | sed 's/^/QUOTE CHANGED: /'

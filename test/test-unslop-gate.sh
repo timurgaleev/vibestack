@@ -70,7 +70,7 @@ EOF
 
   # Value: protects=a direct quotation comes back byte for byte; fails_when=the quoted-span comparison is dropped or stops seeing curly marks; why_new=MARKS covers code, headings and links only; seam=none
   cp "$TMP/orig.md" "$TMP/orig-plain.md"
-  printf '\nFurthermore, Dana said: “We shipped it twice — and\nit was still a failure.” Sam said "not my call".\n' >> "$TMP/orig.md"
+  printf '\nFurthermore, Dana said: “We shipped it twice — and\r\n\tit was still a failure.” Sam said "not my call".\n' >> "$TMP/orig.md"
   printf '\nDana said:\n“We shipped it twice — and it was still a failure.” Sam said "not my call".\n' | cat "$TMP/orig-plain.md" - > "$TMP/quote.md"
   out=$(gate_run "$TMP/quote.md")
   printf '%s\n' "$out" | grep -q 'QUOTE CHANGED' && no "a re-wrapped quotation was flagged: $out" || ok "a re-wrapped quotation passes"
