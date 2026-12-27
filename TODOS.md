@@ -2,8 +2,9 @@
 
 ## Open
 
-Every item here needs something this repository cannot provide on its own: a
-live third-party runtime, an interactive session, or a paid API call.
+Most items here need something this repository cannot provide on its own: a
+live third-party runtime, an interactive session, or a paid API call. The
+exception is "Test and dependency upkeep", which can be done at any time.
 
 ### Track B for Copilot CLI
 
@@ -33,6 +34,25 @@ and add the copilot column to the audit matrix.
   the largest skills.
 - **Image model probe.** Whether a newer OpenAI image model should replace the
   `gpt-image-1` default in `vibe-design` needs a live `OPENAI_API_KEY` call.
+
+### Test and dependency upkeep
+
+- **`grep -q` at the end of a pipe under `pipefail`.** `grep` exits on the first
+  match, the writer gets SIGPIPE, and a match reads as a miss. Shellcheck 0.12
+  reports it as SC2337: 41 places in shipped scripts (32 in the `/careful` hook,
+  7 in `vibe-redact-prepush`, one each in `install` and `vibe-compact-snapshot`),
+  556 in 54 test suites, and one in `tests.yml`. `test-plan-ceo-review.sh` was red
+  in 6 of 12 local runs on `main` because of it (2026-12-27). Fix the shipped
+  scripts first, with `grep -q X <<<"$var"`. CI's shellcheck and actionlint jobs
+  will fail on it once the runner image ships 0.12.
+- **`test-source-lint.sh` fails when the temp directory name ends in `c`.** Line
+  307 searches for `c.md` with an unescaped dot, which also matches
+  `…c/mdlinkbad`. It turned one CI job on `main` red on 2026-12-27. Escape the
+  dots: `refs/b\.md|e\.com|c\.md`.
+- **Advisory exceptions expire on 2027-03-06.** After that date CI fails on every
+  entry in `.osv-scanner.toml` that is still needed. `domutils` 1.7.0 has four
+  (GHSA-42h4-gpjh-8xhf is rated high) and comes in through `html-to-docx`;
+  removing it means replacing that package or overriding its HTML parser.
 
 ## Completed
 
