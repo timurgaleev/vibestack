@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.63.1 — 2026-12-27
+
+### Fixed
+
+- `/unslop` leaves text alone when a person clearly wrote it. A chat message, a
+  short email or a clean README with one or two stock words comes back
+  unchanged, with those words listed as optional, instead of being rewritten.
+- `/unslop` keeps direct quotations character for character, curly quotes,
+  dashes and apostrophes included. The check after the rewrite now names every
+  quoted span that was altered or dropped.
+- `/unslop` no longer flags a stock word used literally ("navigate to
+  Settings") or a "not X but Y" sentence that corrects a real mistake.
+
 ## 1.63.0 — 2026-12-08
 
 ### Removed
