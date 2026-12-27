@@ -319,17 +319,16 @@ for side in orig new; do
 done
 cmp -s "$RUN/code-orig.txt" "$RUN/code-new.txt" && echo "CODE: identical" || echo "CODE: CHANGED"
 diff "$RUN/marks-orig.txt" "$RUN/marks-new.txt" && echo "MARKS: identical"
-# Quoted spans of the original missing from the rewrite; paragraphs are joined, so re-wrapping is no change
+# Quoted spans the rewrite altered or dropped, counted. Only line wraps are joined, never spaces inside a line.
+# Curly spans get their own line first: in a C locale [^”] excludes bytes, so a quote with a dash would be missed.
 for side in orig new; do
-  awk -v RS= '{ gsub(/[[:space:]]+/, " "); print }' "$RUN/prose-$side.txt" > "$RUN/marks-para-$side.txt"
+  awk -v RS= '{ gsub(/ *\n */, " "); gsub(/“/, "\n“"); gsub(/”/, "”\n"); print }' "$RUN/prose-$side.txt" \
+    | grep -oE '^“.*”$|"[^"]+"' | LC_ALL=C sort > "$RUN/marks-quotes-$side.txt"
 done
-# Curly spans get their own line first: in a C locale [^”] excludes bytes, so a quote with a dash would be missed
-awk '{ gsub(/“/, "\n“"); gsub(/”/, "”\n"); print }' "$RUN/marks-para-orig.txt" | grep -oE '^“.*”$|"[^"]+"' | while IFS= read -r q; do
-  grep -qF -- "$q" "$RUN/marks-para-new.txt" || printf 'QUOTE CHANGED: %s\n' "$q"
-done
+LC_ALL=C comm -23 "$RUN/marks-quotes-orig.txt" "$RUN/marks-quotes-new.txt" | sed 's/^/QUOTE CHANGED: /'
 ```
 
-It checks fenced blocks only: compare indented (four-space) code blocks and fences inside `>` quotes by eye, line for line. `CODE: CHANGED` fails the rewrite outright: copy every fenced block from the original back over its rewritten version and run the check again. No reason makes a changed block acceptable. If the original leaves a fence unclosed, the check treats everything after it as code; say so in the report and leave that tail untouched. Each line the `MARKS` diff prints is an inline code span, a link (its text with its target) or the heading count that the rewrite lost (`<`) or added (`>`): put it back as it was. Each `QUOTE CHANGED` line is a quoted span the rewrite altered or dropped: restore it exactly if it is someone's words, and leave it if the marks were only around a term. Compare `>` block quotes by eye.
+It checks fenced blocks only: compare indented (four-space) code blocks and fences inside `>` quotes by eye, line for line. `CODE: CHANGED` fails the rewrite outright: copy every fenced block from the original back over its rewritten version and run the check again. No reason makes a changed block acceptable. If the original leaves a fence unclosed, the check treats everything after it as code; say so in the report and leave that tail untouched. Each line the `MARKS` diff prints is an inline code span, a link (its text with its target) or the heading count that the rewrite lost (`<`) or added (`>`): put it back as it was. Each `QUOTE CHANGED` line is a quoted span the rewrite altered or dropped: restore it exactly if it is someone's words, and leave it if the marks were only around a term. Compare by eye what it cannot pair: `>` block quotes, single-quoted speech, a quotation that runs over a blank line, a paragraph with an unclosed quote mark.
 
 If the second scan still finds high-severity hits, fix them and scan a third time. Stop when a scan returns no high hits; leftover low hits go in the report and are not chased.
 

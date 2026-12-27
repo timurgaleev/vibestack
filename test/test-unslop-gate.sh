@@ -80,6 +80,10 @@ EOF
   sed 's/not my call/not my decision/' "$TMP/quote.md" > "$TMP/quote-word.md"
   out=$(gate_run "$TMP/quote-word.md")
   printf '%s\n' "$out" | grep -q '^QUOTE CHANGED: "not my call"' && ok "a reworded quotation fails" || no "reworded quotation passed: $out"
+  printf '\nHe said "two  words" and later "two  words".\n' | cat "$TMP/orig-plain.md" - > "$TMP/orig.md"
+  sed 's/two  words/two words/' "$TMP/orig.md" > "$TMP/quote-space.md"
+  out=$(gate_run "$TMP/quote-space.md")
+  printf '%s\n' "$out" | grep -q '^QUOTE CHANGED: "two  words"' && ok "one altered copy of a repeated quotation fails, spacing included" || no "repeated quotation or its spacing passed: $out"
   mv "$TMP/orig-plain.md" "$TMP/orig.md"
 
   sed 's/--force --target=prod/--target=prod/' "$TMP/orig.md" > "$TMP/flag.md"
