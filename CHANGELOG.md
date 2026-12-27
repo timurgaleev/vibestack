@@ -12,6 +12,9 @@
   quoted span that was altered or dropped.
 - `/unslop` no longer flags a stock word used literally ("navigate to
   Settings") or a "not X but Y" sentence that corrects a real mistake.
+- Updated `protobufjs` and `semver` to versions without the advisories published
+  in December. Four `domutils` advisories stay open until its fix fits the DOCX
+  export's parser; the export does not call the affected functions.
 
 ## 1.63.0 — 2026-12-08
 
