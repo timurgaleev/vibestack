@@ -452,6 +452,8 @@ for lang in text diff; do
   push_file "docs/merge.md" "# Merging\n\n\`\`\`$lang\n$L7 HEAD\nours\n$E7\ntheirs\n$R7 feature\n\`\`\`\n"; rc=$?
   [ "$rc" -eq 0 ] && ok "markers in a $lang fence of a .md pass" || no "fenced $lang markers blocked (rc=$rc)"
 done
+push_file "docs/merge.md" "\`\`\`text\n$L7 HEAD\n$(printf 'x\\n%.0s' $(seq 15000))\`\`\`\n"; rc=$?
+[ "$rc" -eq 0 ] && ok "a marker at the top of a 15,000-line text fence passes" || no "long fenced marker blocked (rc=$rc)"
 push_file "docs/merge.md" "# Merging\n\n$L7 HEAD\nours\n$E7\ntheirs\n$R7 feature\n"; rc=$?
 [ "$rc" -eq 1 ] && ok "markers outside a fence in a .md block" || no "unfenced .md markers pushed (rc=$rc)"
 push_file "docs/merge.md" "\`\`\`bash\n$L7 HEAD\necho a\n$E7\necho b\n$R7 feature\n\`\`\`\n"; rc=$?

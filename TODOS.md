@@ -2,8 +2,9 @@
 
 ## Open
 
-Every item here needs something this repository cannot provide on its own: a
-live third-party runtime, an interactive session, or a paid API call.
+Most items here need something this repository cannot provide on its own: a
+live third-party runtime, an interactive session, or a paid API call. The
+exception is "Test and dependency upkeep", which can be done at any time.
 
 ### Track B for Copilot CLI
 
@@ -33,6 +34,19 @@ and add the copilot column to the audit matrix.
   the largest skills.
 - **Image model probe.** Whether a newer OpenAI image model should replace the
   `gpt-image-1` default in `vibe-design` needs a live `OPENAI_API_KEY` call.
+
+### Test and dependency upkeep
+
+- **`grep -q` at the end of a pipe in tests.** Under `pipefail`, `grep` exits on
+  the first match, the writer gets SIGPIPE, and a match can read as a miss.
+  Shipped scripts are clean since v1.63.2; shellcheck 0.12 still reports 529
+  places in 53 test suites (`shellcheck -i SC2337 test/*.sh`). Convert them to
+  `grep -q X <<<"$var"` when a suite turns out flaky, or all at once. CI does not
+  run shellcheck on `test/`, so nothing fails on this today.
+- **Advisory exceptions expire on 2027-03-06.** After that date CI fails on every
+  entry in `.osv-scanner.toml` that is still needed. `domutils` 1.7.0 has four
+  (GHSA-42h4-gpjh-8xhf is rated high) and comes in through `html-to-docx`;
+  removing it means replacing that package or overriding its HTML parser.
 
 ## Completed
 
