@@ -326,7 +326,7 @@ jobs:
           files=()
           for f in bin/* lib/*.sh skills/*/bin/*.sh scripts/*.sh; do
             [ -f "$f" ] || continue
-            head -n1 "$f" | grep -qE '^#!.*(bash|/sh)' && files+=("$f")
+            grep -qE '^#!.*(bash|/sh)' <<<"$(head -n1 "$f")" && files+=("$f")
           done
           status=0
           shellcheck -S warning "${files[@]}" || status=1

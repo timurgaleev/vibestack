@@ -56,7 +56,7 @@ for k in ("session_id", "transcript_path", "trigger", "cwd"):
   STATE_HOME="${VIBESTACK_HOME:-$HOME/.vibestack}"
   SLUG=$(cd "$CWD" && VIBESTACK_SLUG_NO_MIGRATE=1 "$STATE_HOME/bin/vibe-slug" 2>/dev/null \
     | sed -n 's/^SLUG=//p' | head -1)
-  printf '%s' "$SLUG" | grep -Eq '^[A-Za-z0-9._-]+$' || SLUG="unknown"
+  [[ $SLUG =~ ^[A-Za-z0-9._-]+$ ]] || SLUG="unknown"
 
   DIR="$STATE_HOME/projects/$SLUG/compact-snapshots"
   mkdir -p "$DIR" || exit 0

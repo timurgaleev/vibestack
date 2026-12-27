@@ -142,7 +142,9 @@ Hook scripts live in `skills/<name>/bin/`. Rules:
 - Decide the polarity for an unreadable payload deliberately, and say which you
   chose in a comment. Ask-tier hooks (`/careful`) ask; deny-tier boundary hooks
   (`/freeze`) deny. A boundary that fails open is not a boundary.
-- Use `#!/usr/bin/env bash` with `set -euo pipefail`
+- Use `#!/usr/bin/env bash` with `set -euo pipefail`, but never pipe into `grep -q`
+  under `pipefail`: its early exit reads as no match. Use `grep -q X <<<"$var"`, or
+  drop `pipefail` as `check-careful.sh` does (shellcheck 0.12 reports SC2337)
 - Use POSIX ERE patterns — `[[:space:]]` not `\s`, `(^|[^[:alnum:]_])x` not `\bx\b`
   (BSD grep and sed on macOS do not support the GNU escapes)
 - Use `^` anchors in sed, not `.*pattern` greedy matches

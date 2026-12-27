@@ -10,14 +10,16 @@
 # top-level permissionDecision, which silently no-ops the warning.
 # The same decision is also emitted flat at the top level, the form Copilot CLI
 # documents; the inline fallback envelope below carries both copies too.
-set -euo pipefail
+# No pipefail: the checks below pipe the command into `grep -q`, which exits on
+# the first match. With pipefail the writer's SIGPIPE turns that match into a miss.
+set -eu
 # bash 5.2+ writes a heredoc or here-string under 64 KiB into a pipe and can hang
 # on a small macOS pipe; compat 5.0 keeps the temp file (test/test-heredoc-compat.sh).
 [ "${BASH_VERSINFO[0]}" -lt 5 ] || BASH_COMPAT=50
 
 # Opt-in debug logging. No-op unless VIBESTACK_DEBUG=1.
 # All side effects run in a subshell so errors never propagate back into the
-# hook's decision flow (preserves set -euo pipefail safety).
+# hook's decision flow (preserves set -eu safety).
 # WARNING: when enabled, this records the full bash command being evaluated.
 # Commands may contain secrets. Only enable on machines where ~/.vibestack/hook.log
 # is acceptable as an audit trail.

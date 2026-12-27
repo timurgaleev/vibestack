@@ -64,7 +64,7 @@ default_remote_branch() {
 # The zero-context diff of the range being pushed for one ref update.
 pushed_diff_for() {
   local local_sha="$1" remote_sha="$2" range base
-  if printf '%s' "$remote_sha" | grep -qE '^0+$' \
+  if grep -qE '^0+$' <<<"$remote_sha" \
      || ! git cat-file -e "$remote_sha" 2>/dev/null; then
     base=$(git merge-base "$local_sha" "$(default_remote_branch)" 2>/dev/null || true)
     if [ -n "$base" ]; then range="$base..$local_sha"; else range="$EMPTY_TREE..$local_sha"; fi
@@ -137,7 +137,7 @@ conflict_markers_in() {
     case "$path" in
       *.md|*.MD|*.markdown)
         quoted=$(git show "$local_sha:$path" 2>/dev/null | md_quoted_lines)
-        printf '%s\n' "$quoted" | grep -qxF -- "$n" && continue ;;
+        grep -qxF -- "$n" <<<"$quoted" && continue ;;
     esac
     printf '%s:%s\n' "$path" "$n"
   done <<< "$hits"
@@ -193,10 +193,10 @@ redact_is_placeholder() {
     "DSN credentials") v="${span#://}"; v="${v#*:}"; v="${v%@}" ;;
   esac
   v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
-  printf '%s' "$v" | grep -qiE '^(your[_-]|<[^>]*>$|[*]+$|x{6,}$|changeme$|redacted|placeholder|dummy|fake)' && return 0
+  grep -qiE '^(your[_-]|<[^>]*>$|[*]+$|x{6,}$|changeme$|redacted|placeholder|dummy|fake)' <<<"$v" && return 0
   # A bare $NAME is a reference only in one case ($API_KEY, $token); a
   # mixed-case run after the "$" ($ecretP4ss) is a value that starts with one.
-  printf '%s' "$v" | grep -qE '^[$]([{]?([[:upper:]_][[:upper:][:digit:]_]*|[[:lower:]_][[:lower:][:digit:]_]*)[}]?|[0-9@*#])$' && return 0
+  grep -qE '^[$]([{]?([[:upper:]_][[:upper:][:digit:]_]*|[[:lower:]_][[:lower:][:digit:]_]*)[}]?|[0-9@*#])$' <<<"$v" && return 0
   case "$v" in '$('*|'${'*) return 0 ;; esac
   # A short stub before "..." (sk-..., ghp_..., AKIA...) is a placeholder; a
   # long value, or a short one that mixes case or carries a digit with no
@@ -215,13 +215,13 @@ redact_is_placeholder() {
     case "$v" in *'${'*|*'$('*) return 0 ;; esac
     [ "${#v}" -lt 8 ] && return 0
     u="${span#://}"; [ "$v" = "${u%%:*}" ] && return 0
-    printf '%s' "$v" | grep -qiE '^(pass|password|postgres|root|test|secret|admin|change-?me|p)$' && return 0
+    grep -qiE '^(pass|password|postgres|root|test|secret|admin|change-?me|p)$' <<<"$v" && return 0
   fi
   case "$v" in *://*|*@*) return 1 ;; esac
   # Only a value that starts or ends with "example" (AKIA...EXAMPLE,
   # ...EXAMPLEKEY, example-token) — a word in the middle (MyExampleCorp2024!)
   # is part of a real secret as often as not.
-  printf '%s' "$v" | grep -qiE '^example|example(key)?$' && return 0
+  grep -qiE '^example|example(key)?$' <<<"$v" && return 0
   return 1
 }
 
@@ -294,7 +294,7 @@ prepush_main() {
   # (the managed wrapper pipes refs via printf '%s').
   while read -r _local_ref local_sha _remote_ref remote_sha _rest || [ -n "${local_sha:-}" ]; do
     [ -n "${local_sha:-}" ] || continue
-    printf '%s' "$local_sha" | grep -qE '^0+$' && continue   # branch delete
+    grep -qE '^0+$' <<<"$local_sha" && continue   # branch delete
     if ! diff=$(pushed_diff_for "$local_sha" "${remote_sha:-0}"); then
       block_no_diff "git diff failed for $local_sha"
     fi

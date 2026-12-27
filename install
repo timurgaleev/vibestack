@@ -327,7 +327,7 @@ print_install_plan() {
   for t in "${ALL_TARGETS[@]}"; do
     label=$(target_label "$t")
     root=$(target_root "$t")
-    if echo ",$default_targets_csv," | grep -q ",$t,"; then
+    if [[ ",$default_targets_csv," == *",$t,"* ]]; then
       marker="✓"
     else
       marker="-"

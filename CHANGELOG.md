@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.63.2 — 2026-12-27
+
+### Fixed
+
+- `/careful` asks again when a destructive command is followed by a long text,
+  such as a heredoc or a script body. Past 64 KB, commands like
+  `git reset --hard`, `TRUNCATE` and `kubectl delete`, and your own
+  `careful-patterns.txt` rules, went through without a question. `rm -rf` and
+  force-push were not affected.
+- The pre-push guard no longer blocks a conflict marker quoted near the top of
+  a very long text fence in a Markdown file.
+- Two test suites no longer fail at random.
+
 ## 1.63.1 — 2026-12-27
 
 ### Fixed

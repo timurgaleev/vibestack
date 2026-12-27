@@ -277,6 +277,15 @@ careful_rows "$TMPHOME" <<'CASES'
 ask	git commit -m 'docs: never use ${IFS} in scripts'
 CASES
 
+echo "careful — a match ahead of more text than a pipe holds"
+# Value: protects=a flagged command still asks when a long heredoc or script body follows it; fails_when=a check pipes the command into `grep -q` under pipefail, where the early exit reads as no match; why_new=every other case is far below the 64 KiB pipe buffer; seam=none
+mkdir -p "$TMPHOME/long"; printf 'frobnicate-prod\n' > "$TMPHOME/long/careful-patterns.txt"
+for _cmd in 'git reset --hard' 'psql -c "TRUNCATE orders"' 'kubectl delete ns prod' 'frobnicate-prod'; do
+  _payload=$(python3 -c 'import json,sys;print(json.dumps({"tool_input":{"command":sys.argv[1]+"\n"+"echo filler text\n"*5000}}))' "$_cmd")
+  _out=$(cd "$TMPHOME" && printf '%s' "$_payload" | VIBESTACK_HOME="$TMPHOME/long" bash "$CAREFUL" 2>/dev/null)
+  if [ "$_out" != "{}" ] && [ "$(envelope_verdict "$_out")" = ask ]; then ok "80 KB after: $_cmd -> ask"; else bad "80 KB after: $_cmd -> ask" ask "$_out"; fi
+done
+
 echo "careful — hooks disabled through config"
 careful_rows "$TMPHOME" <<'CASES'
 ask	git -c core.hooksPath=/dev/null commit -m x

@@ -304,7 +304,7 @@ out=$(bash "$LINT" "$d" 2>&1); rc=$?
   && ok "a link out of the skill dir or to a missing file is a finding" || no "mdlinks missed a dead link (rc=$rc): $out"
 grep -q 'good.md:2: relative link session-host.md does not resolve in skills/demo' <<<"$out" \
   && ok "a snippet link is checked in each including skill" || no "snippet link not checked: $out"
-grep -qE 'refs/b.md|e.com|c.md' <<<"$out" && no "a resolving or absolute link was flagged: $out" \
+grep -qE 'refs/b\.md|e\.com|c\.md' <<<"$out" && no "a resolving or absolute link was flagged: $out" \
   || ok "links that resolve inside the skill dir, and URLs, pass"
 
 # 21. An unknown flag is a usage error.
