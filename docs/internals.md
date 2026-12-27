@@ -344,7 +344,7 @@ touches real state. Run one directly with `bash test/<name>`.
 | `test-retro-prs.sh` | `/retro` counts merged PRs/MRs through the platform it detected, bounded at both ends of the window |
 | `test-setup-deploy-config.sh` | `/setup-deploy` writes a confirmed Deploy Configuration naming the resolved default branch; `/canary` alerts only on confirmed findings |
 | `test-spec-execute.sh` | `/spec --execute`: the executor brief and spawn line forbid commits, pushes and PRs and carry a budget, a turn cap and explicit tool grants |
-| `test-unslop-gate.sh` | `/unslop` cannot hand back a rewrite that changed code, inline code, headings or link targets |
+| `test-unslop-gate.sh` | `/unslop` cannot hand back a rewrite that changed code, inline code, headings, link targets or a direct quotation |
 | `test-vibe-design-batch.sh` | `vibe-design variants --briefs-file` against a stub image endpoint: one file per brief, retries, the Gemini provider |
 | `test-vibe-error-capture.sh` | `vibe-error-capture` runs a CLI's error path in isolation and reports only redacted output |
 

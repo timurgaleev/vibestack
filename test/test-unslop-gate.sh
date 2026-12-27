@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-unslop-gate.sh — /unslop cannot hand back a rewrite that changed code,
-# inline code, headings or link targets, and its contract keeps the author
+# inline code, headings, link targets or quotations, and its contract keeps the author
 # questions, the reader test, the light-edit exit and the secret-file refusal.
 #
 # The Step 4 preservation block and the Step 1 input check are extracted from
@@ -67,6 +67,24 @@ EOF
   out=$(gate_run "$TMP/prose.md")
   printf '%s\n' "$out" | grep -qx 'CODE: identical' && ok "prose-only rewrite keeps code" || no "prose-only rewrite flagged code: $out"
   printf '%s\n' "$out" | grep -qx 'MARKS: identical' && ok "prose-only rewrite keeps marks" || no "prose-only rewrite flagged marks: $out"
+
+  # Value: protects=a direct quotation comes back byte for byte; fails_when=the quoted-span comparison is dropped or stops seeing curly marks; why_new=MARKS covers code, headings and links only; seam=none
+  cp "$TMP/orig.md" "$TMP/orig-plain.md"
+  printf '\nFurthermore, Dana said: “We shipped it twice — and\r\n\tit was still a failure.” Sam said "not my call".\n' >> "$TMP/orig.md"
+  printf '\nDana said:\n“We shipped it twice — and it was still a failure.” Sam said "not my call".\n' | cat "$TMP/orig-plain.md" - > "$TMP/quote.md"
+  out=$(gate_run "$TMP/quote.md")
+  printf '%s\n' "$out" | grep -q 'QUOTE CHANGED' && no "a re-wrapped quotation was flagged: $out" || ok "a re-wrapped quotation passes"
+  sed -e 's/“/"/; s/”/"/' "$TMP/quote.md" > "$TMP/quote-straight.md"
+  out=$(gate_run "$TMP/quote-straight.md")
+  printf '%s\n' "$out" | grep -q '^QUOTE CHANGED: “We shipped' && ok "a quotation with straightened marks fails" || no "straightened quotation passed: $out"
+  sed 's/not my call/not my decision/' "$TMP/quote.md" > "$TMP/quote-word.md"
+  out=$(gate_run "$TMP/quote-word.md")
+  printf '%s\n' "$out" | grep -q '^QUOTE CHANGED: "not my call"' && ok "a reworded quotation fails" || no "reworded quotation passed: $out"
+  printf '\nHe said "two  words" and later "two  words".\n' | cat "$TMP/orig-plain.md" - > "$TMP/orig.md"
+  sed 's/two  words/two words/' "$TMP/orig.md" > "$TMP/quote-space.md"
+  out=$(gate_run "$TMP/quote-space.md")
+  printf '%s\n' "$out" | grep -q '^QUOTE CHANGED: "two  words"' && ok "one altered copy of a repeated quotation fails, spacing included" || no "repeated quotation or its spacing passed: $out"
+  mv "$TMP/orig-plain.md" "$TMP/orig.md"
 
   sed 's/--force --target=prod/--target=prod/' "$TMP/orig.md" > "$TMP/flag.md"
   out=$(gate_run "$TMP/flag.md")
@@ -209,6 +227,12 @@ done
 grep -qF -- '--voice' "$SKILL" && no "a --voice flag is offered" || ok "no --voice flag"
 grep -qF 'checks fenced blocks only' "$SKILL" && ok "the gate says it checks fenced blocks only" || no "the gate does not say indented and quoted code are unchecked"
 grep -qF 'make a light edit instead' "$SKILL" && ok "the light-edit rule reads in order" || no "light-edit paragraph out of order"
+# Value: protects=clean prose and quoted speech survive the pass; fails_when=the leave-alone exit goes, or the quote-mark rule (#19) or the keep list stops exempting direct quotations; why_new=both failed in model runs; seam=none
+step3=$(sed -n '/^## Step 3:/,/^## Step 4:/p' "$SKILL")
+printf '%s\n' "$step3" | grep -qF 'return the original unchanged' && ok "Step 3 can return the original unchanged" || no "Step 3 has no leave-it-alone exit"
+printf '%s\n' "$step3" | grep -qF 'and skip Step 4' && ok "an unchanged text skips the re-scan" || no "Step 4 would force edits on a text Step 3 left alone"
+printf '%s\n' "$step3" | grep -qF 'every direct quotation, character for character' && ok "the keep list protects direct quotations" || no "the keep list does not protect direct quotations"
+grep -E '^19\. ' "$SKILL" | grep -qF 'except in a direct quotation' && ok "#19 exempts direct quotations" || no "#19 straightens quote marks inside quotations"
 for n in 31 32 33 34 35 36 37; do
   grep -qE "^$n\. \*\*" "$SKILL" && ok "catalogue entry $n present" || no "catalogue entry $n missing"
 done
