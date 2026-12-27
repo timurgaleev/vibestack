@@ -131,9 +131,9 @@ Severity: **high** means a reader would spot it as machine output on first read;
 
 ### Language
 
-7. **Stock vocabulary** (high). delve, tapestry, testament, pivotal, crucial, robust, seamless, leverage, landscape, journey, unlock, empower, elevate, harness, navigate, streamline, foster, realm, meticulous, comprehensive, "in today's fast-paced world". Fix: the plain word ("use" for leverage, "important" or nothing for crucial).
+7. **Stock vocabulary** (high). delve, tapestry, testament, pivotal, crucial, robust, seamless, leverage, landscape, journey, unlock, empower, elevate, harness, navigate, streamline, foster, realm, meticulous, comprehensive, "in today's fast-paced world". Fix: the plain word ("use" for leverage, "important" or nothing for crucial). Not a hit in its literal sense: "navigate to Settings", "the museum has a tapestry".
 8. **Inflated copulas** (medium). "serves as", "stands as", "boasts", "acts as", "represents" where "is" or "has" is meant. Fix: "is", "has".
-9. **"Not just X but Y"** (high). Also "not only ... but also" and "it's not about X, it's about Y". Fix: say Y.
+9. **"Not just X but Y"** (high). Also "not only ... but also" and "it's not about X, it's about Y", where nobody claimed X. Fix: say Y. Not a hit when X carries information: a real correction ("the disk wasn't full, it was read-only") or two real items ("bring not only the invoice but the packing slip") stays as written.
 10. **Forced rule of three** (medium). Three adjectives, three verbs or three bullets where the content has two or four. Fix: keep the count the content has.
 11. **Synonym cycling** (medium). The same thing renamed each mention: "the tool ... the utility ... the solution ... the platform". Fix: one name, repeated.
 12. **False ranges** (low). "from X to Y" where X and Y are not ends of a scale: "from startups to enterprises", "from bugs to features". Fix: list the actual items, or drop the frame.
@@ -146,7 +146,7 @@ Severity: **high** means a reader would spot it as machine output on first read;
 16. **Header-restating lists** (medium). Every bullet opens with a bold lead, a colon and one sentence; or bullets that repeat the heading they sit under. Fix: plain bullets, or prose.
 17. **Title Case headings** (low). "Getting Started With The Tool". Fix: sentence case, "Getting started with the tool". Product and proper names keep their capitals.
 18. **Decorative emoji** (high). Emoji in headings, as bullet markers, or as a full stop. Fix: remove. Emoji that carry meaning in a status table (a pass/fail column) may stay.
-19. **Curly quotes and typographic apostrophes** (low). `“ ” ‘ ’` in technical text; they break pasted commands. Fix: straight quotes.
+19. **Curly quotes and typographic apostrophes** (low). `“ ” ‘ ’` in technical text; they break pasted commands. Fix: straight quotes, except in a direct quotation, which keeps its own marks and apostrophes.
 
 ### Communication artifacts
 
@@ -228,12 +228,15 @@ If the mode is `--report`, go to Step 5.
 
 Rewrite the text top to bottom, not hit by hit. Fixing hits one at a time leaves the shape of the original, and the shape is usually the problem.
 
-The exception: if Step 2 found no high hits, the draft already reads as written by a person, so make a light edit instead: fix the listed medium and low hits in place and leave everything else as it stands. A Step 2b failure counts as a high hit, so a README whose opening fails the reader test gets the full rewrite, not the light edit.
+First exception: leave it alone. When the text reads as written by a person and its only hits are one or two isolated words or turns of phrase, whatever their severity, return the original unchanged, list those hits as optional, and skip Step 4. This is the usual result for a chat message, a comment or a personal email. Two things still call for an edit: chatbot residue (#20-22), and a Step 2b failure.
+
+Second exception: if Step 2 found more than that but no high hits, the draft already reads as written by a person, so make a light edit instead: fix the listed medium and low hits in place and leave everything else as it stands. A Step 2b failure counts as a high hit, so a README whose opening fails the reader test gets the full rewrite, not the light edit.
 
 Keep, exactly:
 
 - every number, date, version, percentage, name, URL, path, command, code block and link text
 - security warnings, legal or compliance wording, and numbered destructive procedures (migration, deletion, rollback steps): word for word, even when they trip a pattern
+- every direct quotation, character for character: its words, punctuation, dashes, apostrophes and the quote marks around it
 - every claim the author makes, including ones you would not make yourself
 - data tables and enumerable lists (a list of the platforms the tool runs on is a list, not a rule-of-three hit)
 - the author's own domain terms, even ones that look like jargon to an outsider
@@ -316,9 +319,17 @@ for side in orig new; do
 done
 cmp -s "$RUN/code-orig.txt" "$RUN/code-new.txt" && echo "CODE: identical" || echo "CODE: CHANGED"
 diff "$RUN/marks-orig.txt" "$RUN/marks-new.txt" && echo "MARKS: identical"
+# Quoted spans of the original missing from the rewrite; paragraphs are joined, so re-wrapping is no change
+for side in orig new; do
+  awk -v RS= '{ gsub(/[[:space:]]+/, " "); print }' "$RUN/prose-$side.txt" > "$RUN/marks-para-$side.txt"
+done
+# Curly spans get their own line first: in a C locale [^”] excludes bytes, so a quote with a dash would be missed
+awk '{ gsub(/“/, "\n“"); gsub(/”/, "”\n"); print }' "$RUN/marks-para-orig.txt" | grep -oE '^“.*”$|"[^"]+"' | while IFS= read -r q; do
+  grep -qF -- "$q" "$RUN/marks-para-new.txt" || printf 'QUOTE CHANGED: %s\n' "$q"
+done
 ```
 
-It checks fenced blocks only: compare indented (four-space) code blocks and fences inside `>` quotes by eye, line for line. `CODE: CHANGED` fails the rewrite outright: copy every fenced block from the original back over its rewritten version and run the check again. No reason makes a changed block acceptable. If the original leaves a fence unclosed, the check treats everything after it as code; say so in the report and leave that tail untouched. Each line the `MARKS` diff prints is an inline code span, a link (its text with its target) or the heading count that the rewrite lost (`<`) or added (`>`): put it back as it was.
+It checks fenced blocks only: compare indented (four-space) code blocks and fences inside `>` quotes by eye, line for line. `CODE: CHANGED` fails the rewrite outright: copy every fenced block from the original back over its rewritten version and run the check again. No reason makes a changed block acceptable. If the original leaves a fence unclosed, the check treats everything after it as code; say so in the report and leave that tail untouched. Each line the `MARKS` diff prints is an inline code span, a link (its text with its target) or the heading count that the rewrite lost (`<`) or added (`>`): put it back as it was. Each `QUOTE CHANGED` line is a quoted span the rewrite altered or dropped: restore it exactly if it is someone's words, and leave it if the marks were only around a term. Compare `>` block quotes by eye.
 
 If the second scan still finds high-severity hits, fix them and scan a third time. Stop when a scan returns no high hits; leftover low hits go in the report and are not chased.
 
@@ -328,7 +339,9 @@ If the second scan still finds high-severity hits, fix them and scan a third tim
 
 Print the report from the Output section. In `--report` mode nothing is written back — skip to the cleanup at the end of this step.
 
-In default mode, what happens next depends on where the input came from:
+If Step 3 returned the original unchanged, say so under `--- REWRITE ---` and repeat a pasted text there as it was; there is no diff, no question and nothing to write back.
+
+Otherwise, in default mode, what happens next depends on where the input came from:
 
 - **Pasted text.** The rewritten text in the report is the deliverable. Nothing lands outside the run directory.
 - **Untracked file.** Show the diff, then ask before overwriting:
