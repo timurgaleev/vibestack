@@ -66,6 +66,26 @@ ignoreUntil = 2027-03-06T00:00:00Z
 reason = "image-size 1.2.1 via html-to-docx 1.8.0 (make-pdf docx export), which pins ^1.0.0; the 2.x fix is a major outside that range."
 
 [[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "domutils 1.7.0 via html-to-docx 1.8.0 > html-to-vdom > htmlparser2 3.10.1 (make-pdf docx export), which pins ^1.5.1; the 4.1.0 fix is an ESM-only major outside that range. The export path does not call the affected functions: getText is used only by htmlparser2's feed handler."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "domutils 1.7.0 via html-to-docx 1.8.0 > html-to-vdom > htmlparser2 3.10.1 (make-pdf docx export), which pins ^1.5.1; the 4.1.0 fix is an ESM-only major outside that range. The export path does not call the affected functions: getText is used only by htmlparser2's feed handler."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "domutils 1.7.0 via html-to-docx 1.8.0 > html-to-vdom > htmlparser2 3.10.1 (make-pdf docx export), which pins ^1.5.1; the 4.1.0 fix is an ESM-only major outside that range. The export path does not call the affected functions: getText is used only by htmlparser2's feed handler."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = 2027-03-06T00:00:00Z
+reason = "domutils 1.7.0 via html-to-docx 1.8.0 > html-to-vdom > htmlparser2 3.10.1 (make-pdf docx export), which pins ^1.5.1; the 4.1.0 fix is an ESM-only major outside that range. The export path does not call the affected functions: getText is used only by htmlparser2's feed handler."
+
+[[IgnoredVulns]]
 id = "GHSA-f88m-g3jw-g9cj"
 ignoreUntil = 2027-03-06T00:00:00Z
 reason = "sharp 0.34.5 via the optional @huggingface/transformers, which pins ^0.34.5; the 0.35 fix is outside its range and ships different native binaries. Waiting on a transformers release that accepts sharp 0.35."
